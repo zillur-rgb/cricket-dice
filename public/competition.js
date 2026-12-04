@@ -190,6 +190,8 @@
     // A Städtepokal started on its own (not together with the Städteliga) belongs to the running
     // club season, otherwise that season's ceremony and story can't find it.
     const n = db.clubs && db.clubs.seasons;
+    // club ranking: every club goes back to 1000 at the start of each season after this one
+    if (n && db.clubs.rankResetFrom == null) { db.clubs.rankResetFrom = n + 1; changed = true; }
     if (n && !db.competitions.some(c => c.kind === 'cup' && c.clubSeason === n)) {
       const cup = lastComp(db, 'cup');
       if (cup && cup.clubSeason == null && db.competitions.some(c => c.kind === 'liga' && c.clubSeason === n)) { cup.clubSeason = n; changed = true; }
@@ -238,7 +240,7 @@
     let changed = false;
     for (const kind of ['cup', 'league']) {
       const comp = db.competitions.find(c => c.kind === kind && c.status !== 'complete');
-      if (!comp || comp.format === COMPS[kind].format || comp.fixtures.some(f => f.result)) continue;
+      if (!comp || comp.format === COMPS[kind].format || newCup(comp) || comp.fixtures.some(f => f.result)) continue;   // the 21-club Städtepokal (v3) is current, not old
       db.competitions = db.competitions.filter(c => c !== comp);
       startCompetition(db, kind);
       changed = true;
@@ -365,7 +367,9 @@
   // ---------------- Club ranking (Elo) ----------------
   // Every city club starts at 1000 points. After each Städteliga or Städtepokal match the winner takes
   // points from the loser: more for beating a stronger club, a little more for a big win, and more in
-  // the knockouts (semifinal, final). Points carry over from season to season.
+  // the knockouts (semifinal, final). Up to db.clubs.rankResetFrom points carried over from season to
+  // season; from that club season on every club goes back to 1000 when a season starts, and clubs on
+  // equal points stay in the order they finished the season before.
   // The arrow compares each club's place with its place at the start of the current round.
   const RANK_START = 1000;
   const RANK_K = { SF: 36, F: 40 };      // everything else (league, group, second round): 30
@@ -383,11 +387,22 @@
     const pts = Object.fromEntries(clubs.map(id => [id, RANK_START]));
     const played = Object.fromEntries(clubs.map(id => [id, 0]));
     const lastGame = {};                                          // points won or lost in each club's latest match
-    const order = () => clubs.slice().sort((a, b) => pts[b] - pts[a] || played[b] - played[a] || a.localeCompare(b));
+    let prev = {};                                                // place at the last reset (tie-break)
+    const order = () => clubs.slice().sort((a, b) => pts[b] - pts[a] || ((prev[a] || 99) - (prev[b] || 99)) || played[b] - played[a] || a.localeCompare(b));
+    const resetFrom = db.clubs && db.clubs.rankResetFrom;
+    const seasonOf = Object.fromEntries((db.competitions || []).map(c => [c.id, c.clubSeason]));
+    let curSeason = null;
+    const resetTo = n => {
+      if (!resetFrom || n == null || n < resetFrom || n === curSeason) { if (n != null && n > (curSeason || 0)) curSeason = n; return; }
+      curSeason = n;
+      const o = order(); prev = Object.fromEntries(o.map((id, i) => [id, i + 1]));
+      for (const id of clubs) pts[id] = RANK_START;
+    };
     const ms = db.matches.filter(m => (m.comp === 'cup' || m.comp === 'liga') && !m.friendly && (!before || (m.date || '') < before))
       .slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
     let blockKey = null, startOrder = order(), last = null;
     for (const m of ms) {
+      resetTo(seasonOf[m.compId]);
       const key = `${m.compId}|${m.stage}|${m.round || ''}`;
       if (key !== blockKey) { blockKey = key; startOrder = order(); }
       const [x, y] = m.teams;
@@ -400,6 +415,8 @@
       lastGame[y] = { d: -d, won: sx === 0, tie: sx === 0.5, vs: x, comp: m.compName };
       last = m;
     }
+    // a new season with no matches yet already starts from 1000
+    if (!before && db.clubs && db.clubs.seasons) { const o = order(); resetTo(db.clubs.seasons); if (curSeason === db.clubs.seasons && !ms.some(m => seasonOf[m.compId] === curSeason)) startOrder = o; }
     const now = order();
     const rows = now.map((id, i) => {
       const was = startOrder.indexOf(id) + 1;
@@ -1902,19 +1919,40 @@
     if (played) { stats.mat++; if (m.motm === pid) stats.motm++; }
   }
 
-  function computeStats(db) {
+  // compIds (optional): only count matches and Player of the series awards from these competitions
+  function computeStats(db, compIds) {
     const out = {};
+    const inScope = id => !compIds || compIds.has(id);
     for (const p of db.players) out[p.id] = { name: p.name, all: blank(), league: blank(), liga: blank(), cup: blank() };
     for (const m of db.matches) {
+      if (!inScope(m.compId)) continue;
       const pids = new Set();
       for (const I of m.innings) { I.batting.forEach(b => pids.add(b.pid)); I.dnb.forEach(x => pids.add(x)); I.bowling.forEach(b => pids.add(b.pid)); }
       for (const pid of pids) { if (!out[pid]) continue; addMatch(out[pid].all, m, pid); if (out[pid][m.comp]) addMatch(out[pid][m.comp], m, pid); }
     }
     // Player of the series awards
     for (const comp of db.competitions || []) {
+      if (!inScope(comp.id)) continue;
       const pos = comp.summary && comp.summary.playerOfSeries;
       if (pos && out[pos.pid]) { out[pos.pid].all.pos++; if (out[pos.pid][comp.kind]) out[pos.pid][comp.kind].pos++; }
     }
+    return out;
+  }
+
+  // Seasons for the Player stats dropdown, newest first. A club season is the Städteliga and the
+  // Städtepokal played together; the competitions from before the Städteliga form one more entry.
+  function statSeasons(db) {
+    const comps = db.competitions || [];
+    const out = [];
+    for (let n = (db.clubs && db.clubs.seasons) || 0; n >= 1; n--) {
+      const cs = comps.filter(c => c.clubSeason === n);
+      if (!cs.length) continue;
+      const liga = cs.find(c => c.kind === 'liga'), cup = cs.find(c => c.kind === 'cup');
+      out.push({ key: 's' + n, label: `Season ${n}`, current: cs.some(c => c.status !== 'complete') || n === db.clubs.seasons,
+        parts: [liga && `Städteliga S${liga.season}`, cup && `Städtepokal S${cup.season}`].filter(Boolean).join(' + '), ids: cs.map(c => c.id) });
+    }
+    const early = comps.filter(c => c.clubSeason == null && !out.some(o => o.ids.includes(c.id)));
+    if (early.length) out.push({ key: 'early', label: 'Early days', parts: early.map(c => `${c.name} S${c.season}`).join(' + '), ids: early.map(c => c.id) });
     return out;
   }
 
@@ -1983,7 +2021,7 @@
     buildWorld, newDB, playerMap, teamOf, activeComp, lastComp, engineTeam,
     startCompetition, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
-    buildMatch, simulateFixture, pendingFixtures, fmtStats, blankStats: blank,
+    buildMatch, simulateFixture, pendingFixtures, fmtStats, blankStats: blank, statSeasons,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
     ligaFinal, allTimeRecords, brokenRecords, trophyCabinet, seasonStory, RECORD_ORDER, seasonCeremony, playerAwards,
     DERBIES, derbyOf, headToHead, roundsOf, teamOfRound, totrCounts, matchReport, playerHeadToHead,

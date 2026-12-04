@@ -28,7 +28,7 @@
     saveMsg: '',
     ctx: null,          // { compId, fixtureId, recorded } when the live match belongs to a competition
     compTab: { league: 'div1', liga: 'div1', cup: 'groups' },
-    plFilter: 'all', plSort: 'runs', plSearch: '',
+    plFilter: 'all', plSort: 'runs', plSearch: '', plSeason: 'all',
     setup: { teamAId: 'hawks', teamBId: 'falcons', overs: 10, pitch: 'balanced' },
     match: null,
     bat: 'normal',     // batting team's shot choice
@@ -880,7 +880,7 @@
         <li><b>Last man stands</b> (league and cup): when everyone else is out, the last batter bats on alone and always keeps the strike. The innings ends when every batter is out.</li>
         <li><b>City clubs</b>: 21 clubs of 6 players (Dresden joined as the 21st). Every club plays both competitions with the same squad: the <b>Städteliga</b> (three divisions of 7, one club rests each round; the top of each table is champion, with no semifinals or final (seasons before this change still had them); 2 up, 2 down by the table) and the <b>Städtepokal</b> (7 groups of 3; the top 2 of each group and the 2 best third-placed clubs reach the Round of 16, then quarterfinals, semifinals and the final). Both competitions are one season: the draft opens when both are finished. Seasons started before Dresden joined keep their old format (18 clubs in divisions of 6, 20 in the cup).</li>
         <li><b>Award ceremony</b>: after the last match of a season a ceremony opens before the draft. For the 1., 2. and 3. Liga and the Städtepokal: champion, runner-up, player of the competition, best batter (most runs) and best bowler (most wickets). Then promoted and relegated clubs, moments of the season (highest score, best bowling, fastest fifty, closest finish), Golden Bat and Golden Ball (all competitions together), Club of the Season (biggest climb in the club ranking), the Double, the Team of the Season (2 batters, 2 all-rounders, 2 bowlers and a captain) and the Player of the Season. Winners keep a badge on their player card; History has a Hall of Fame and every ceremony can be watched again.</li>
-        <li><b>Club ranking</b>: every club started at 1000 points. After each Städteliga or Städtepokal match the winner takes points from the loser: more for beating a stronger club, a little more for a big win, more in semifinals and finals. Points carry over between seasons. The ▲/▼ arrow shows how many places a club moved since the start of the current round.</li>
+        <li><b>Club ranking</b>: every club started at 1000 points. After each Städteliga or Städtepokal match the winner takes points from the loser: more for beating a stronger club, a little more for a big win, more in semifinals and finals. From Season ${(state.db && state.db.clubs && state.db.clubs.rankResetFrom) || 'next'} on, every club goes back to 1000 when a new season starts; clubs on equal points keep the order they finished in last season. The ▲/▼ arrow shows how many places a club moved since the start of the current round.</li>
         <li><b>Team of the Round</b> ⭐: after every Städteliga round (all three divisions) and every Städtepokal round, the 2 best batters, 2 best all-rounders and 2 best bowlers by Player of the Match points.</li>
         <li><b>Derbies</b> 🔥: neighbouring clubs (Nordderby Hamburg v Bremen, Rheinderby Köln v Düsseldorf, Sachsenderby Leipzig v Dresden and more) get a derby tag and a head-to-head record. Only a label: the match plays the same.</li>
         <li><b>Banners</b>: thirties, fifties, hat-tricks (3 wickets in 3 balls by one bowler) and 3+ wicket hauls get a banner with the player's name and numbers.</li>
@@ -2839,12 +2839,28 @@
     ['name', 'Player'], ['mat', 'Mat'], ['runs', 'Runs'], ['balls', 'Balls'], ['hs', 'HS'], ['avg', 'Avg'], ['sr', 'SR'], ['f4', '4s'], ['s6', '6s'],
     ['wkts', 'Wkts'], ['overs', 'Ov'], ['econ', 'Econ'], ['best', 'Best'], ['motm', 'PoM'], ['pos', 'PoS'],
   ];
+  // stats of one season, worked out from its scorecards (kept until a new match comes in)
+  let seasonStatsCache = null;
+  function seasonStatsFor(db, season) {
+    const key = `${season.key}|${season.ids.join(',')}|${db.matches.length}`;
+    if (!seasonStatsCache || seasonStatsCache.db !== db || seasonStatsCache.key !== key) seasonStatsCache = { db, key, st: C.computeStats(db, new Set(season.ids)) };
+    return seasonStatsCache.st;
+  }
   function renderPlayers() {
     const db = state.db, pm = pmap();
-    const f = state.plFilter, q = state.plSearch.trim().toLowerCase();
+    const q = state.plSearch.trim().toLowerCase();
     const lk = C.leagueKind(db), hasOld = db.competitions.some(c => c.kind === 'league');
-    if (!(db.stats[db.players[0].id] || {})[f]) state.plFilter = 'all';
-    let rows = db.players.map(p => ({ p, s: C.fmtStats((db.stats[p.id] || {})[state.plFilter] || db.stats[p.id].all) }));
+    const seasons = C.statSeasons(db);
+    let season = seasons.find(x => x.key === state.plSeason) || null;
+    if (!season) state.plSeason = 'all';
+    // a season only shows the chips of the competitions it had
+    const kinds = season ? new Set(db.competitions.filter(c => season.ids.includes(c.id)).map(c => c.kind)) : null;
+    const showChip = k => !kinds || kinds.has(k);
+    if (!(db.stats[db.players[0].id] || {})[state.plFilter] || (state.plFilter !== 'all' && !showChip(state.plFilter))) state.plFilter = 'all';
+    const f = state.plFilter;
+    const stats = season ? seasonStatsFor(db, season) : db.stats;
+    let rows = db.players.map(p => ({ p, s: C.fmtStats((stats[p.id] || {})[f] || stats[p.id].all) }));
+    const played = rows.some(r => r.s.mat);
     if (q) rows = rows.filter(r => r.p.name.toLowerCase().includes(q) || tname('cup', r.p.city).toLowerCase().includes(q) || (r.p.state && tname('league', r.p.state).toLowerCase().includes(q)));
     const key = state.plSort;
     const num = (r) => {
@@ -2859,12 +2875,19 @@
     rows.sort((a, b) => key === 'name' ? a.p.name.localeCompare(b.p.name) : key === 'econ' ? num(a) - num(b) : (num(b) - num(a) || b.s.runs - a.s.runs));
     const fChip = (k, l) => `<button class="chip ${f === k ? 'selected' : ''}" data-plf="${k}">${l}</button>`;
     app.innerHTML = `<section>
-      <div class="setup-hero"><h1>Player stats</h1><p>All 120 players. Career totals combine both competitions; switch to see each one alone. Tap a column to sort, tap a name for the full record.</p></div>
+      <div class="setup-hero"><h1>Player stats</h1><p>All 120 players. Career totals combine both competitions; switch to see each one alone, or pick a season to see only that season. Tap a column to sort, tap a name for the full record.</p></div>
       <div class="panel">
         <div class="pl-tools">
-          <div class="chips">${fChip('all', 'Career')}${lk === 'liga' ? fChip('liga', 'Städteliga') : ''}${fChip('cup', 'Städtepokal')}${hasOld ? fChip('league', lk === 'liga' ? 'Länderliga (old)' : 'Länderliga') : ''}</div>
-          <input id="pl-search" type="search" placeholder="Search name or club" value="${esc(state.plSearch)}">
+          <div class="chips">${fChip('all', season ? 'All' : 'Career')}${lk === 'liga' && showChip('liga') ? fChip('liga', 'Städteliga') : ''}${showChip('cup') ? fChip('cup', 'Städtepokal') : ''}${hasOld && showChip('league') ? fChip('league', lk === 'liga' ? 'Länderliga (old)' : 'Länderliga') : ''}</div>
+          <div class="pl-right">
+            <select id="pl-season" aria-label="Season">
+              <option value="all">All seasons</option>
+              ${seasons.map(x => `<option value="${x.key}" ${x.key === state.plSeason ? 'selected' : ''}>${esc(x.label)}${x.current ? ' (now)' : ''}</option>`).join('')}
+            </select>
+            <input id="pl-search" type="search" placeholder="Search player or club" value="${esc(state.plSearch)}">
+          </div>
         </div>
+        ${season ? `<p class="muted pl-scope">${esc(season.label)}: ${esc(season.parts)}${played ? '' : ' · no matches played yet'}</p>` : ''}
         <div class="table-scroll"><table class="card players-table"><thead><tr>${PL_COLS.map(([k, l]) => `<th class="${k === key ? 'sorted' : ''}"><button data-sort="${k}">${l}</button></th>`).join('')}</tr></thead><tbody>
           ${rows.map(({ p, s }) => `<tr><td><button class="plink" data-player="${p.id}">${esc(p.name)}</button><span class="how">${esc(tname('cup', p.city))}${p.state && lk === 'league' ? ' · ' + esc(C.teamOf(db, 'league', p.state).short) : ''}</span></td>
             <td>${s.mat}</td><td><b>${s.runs}</b></td><td>${s.balls}</td><td>${s.hsText}</td><td>${s.avg}</td><td>${s.sr}</td><td>${s.f4}</td><td>${s.s6}</td>
@@ -2873,6 +2896,7 @@
       </div>
     </section>`;
     app.querySelectorAll('[data-plf]').forEach(b => b.onclick = () => { state.plFilter = b.dataset.plf; renderPlayers(); });
+    document.getElementById('pl-season').onchange = e => { state.plSeason = e.target.value; renderPlayers(); };
     app.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { state.plSort = b.dataset.sort; renderPlayers(); });
     const s = document.getElementById('pl-search');
     s.oninput = () => { state.plSearch = s.value; const pos = s.selectionStart; renderPlayers(); const n = document.getElementById('pl-search'); n.focus(); n.setSelectionRange(pos, pos); };
@@ -2923,7 +2947,7 @@
   // ---------- Club ranking ----------
   let rankCache = null;
   function rankInfo() {
-    const db = state.db, key = db.matches.length + ':' + (db.matches.length ? db.matches[db.matches.length - 1].id : '');
+    const db = state.db, key = ((db.clubs && db.clubs.seasons) || 0) + ':' + db.matches.length + ':' + (db.matches.length ? db.matches[db.matches.length - 1].id : '');
     if (!rankCache || rankCache.db !== db || rankCache.key !== key) rankCache = { db, key, r: C.clubRanking(db) };
     return rankCache.r;
   }
@@ -2957,7 +2981,7 @@
     return `<div class="panel" id="rank-panel">
       <div class="inn-title"><h2>Club ranking</h2><span class="muted" style="font-size:13px">Städteliga + Städtepokal</span></div>
       <ol class="rank-list"><li class="rk-head"><span>#</span><span></span><span>Club</span><span>Points</span><span title="Points won or lost in the last game">Last</span><span>Pl</span></li>${rankingRowsHTML(rows)}</ol>
-      <p class="muted" style="font-size:12px;margin:8px 0 0">${since} Last: points won or lost in the club's latest match. Every club started at 1000. A win takes points from the loser: more against a stronger club, for a big win, and in the semifinals and finals.</p>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">${since} Last: points won or lost in the club's latest match. Every club started at 1000. A win takes points from the loser: more against a stronger club, for a big win, and in the semifinals and finals.${state.db.clubs && state.db.clubs.rankResetFrom ? (state.db.clubs.seasons >= state.db.clubs.rankResetFrom ? ' Every club went back to 1000 at the start of this season; equal points keep last season\'s order.' : ` From Season ${state.db.clubs.rankResetFrom} on, every club goes back to 1000 at the start of each season.`) : ''}</p>
       <div style="margin-top:10px"><button class="secondary" id="btn-rank-all">${open ? 'Show top 5' : `All ${R.rows.length} clubs →`}</button></div>
     </div>`;
   }
@@ -3294,15 +3318,21 @@
   function openPlayer(pid, opts) {
     const db = state.db, p = pmap()[pid];
     modalCard.dataset.kind = '';
+    // season dropdown: All seasons, or one season (opened from Player stats it starts on the season picked there)
+    const seasons = C.statSeasons(db);
+    const sKey = opts && opts.season ? opts.season : state.screen === 'players' ? state.plSeason : 'all';
+    const season = seasons.find(x => x.key === sKey) || null;
+    const sKinds = season ? new Set(db.competitions.filter(c => season.ids.includes(c.id)).map(c => c.kind)) : null;
+    const inSeason = k => !sKinds || sKinds.has(k);
     // stats saved by an older version may miss a competition: fill in empty ones
-    const st0 = db.stats[pid] || {};
+    const st0 = (season ? seasonStatsFor(db, season) : db.stats)[pid] || {};
     const st = { all: C.blankStats(), league: C.blankStats(), liga: C.blankStats(), cup: C.blankStats(), ...st0 };
     state.modalBack = opts && opts.back ? opts.back : null;
     // Career / Länderliga / Städtepokal each get their own colour
     const lbl = (label, k) => `<td class="ps-lbl"><span class="ps-dot"></span>${label}</td>`;
     const row = (label, s, k) => { s = C.fmtStats(s); return `<tr class="ps-${k}">${lbl(label, k)}<td>${s.mat}</td><td>${s.inn}</td><td><b>${s.runs}</b></td><td>${s.balls}</td><td>${s.hsText}</td><td>${s.avg}</td><td>${s.sr}</td><td>${s.f4}</td><td>${s.s6}</td><td>${s.thirties}/${s.fifties}</td></tr>`; };
     const brow = (label, s, k) => { s = C.fmtStats(s); return `<tr class="ps-${k}">${lbl(label, k)}<td>${s.overs}</td><td>${s.maidens}</td><td>${s.runsConceded}</td><td><b>${s.wkts}</b></td><td>${s.best}</td><td>${s.bowlAvg}</td><td>${s.econ}</td><td>${s.dots}</td></tr>`; };
-    const played = db.matches.filter(m => m.innings.some(I => I.batting.some(b => b.pid === pid) || I.dnb.includes(pid) || I.bowling.some(b => b.pid === pid)));
+    const played = db.matches.filter(m => (!season || season.ids.includes(m.compId)) && m.innings.some(I => I.batting.some(b => b.pid === pid) || I.dnb.includes(pid) || I.bowling.some(b => b.pid === pid)));
     // last 5 matches in each competition, newest first
     const recentHTML = (kind, label) => {
       const list = played.filter(m => m.comp === kind).slice(-5).reverse();
@@ -3326,9 +3356,9 @@
       ? `<div class="form-line">${formIcon(fm) || '•'} Form (last 5 matches): batting <b>${sgn(fm.bat)}</b> · bowling <b>${sgn(fm.bowl)}</b> <span class="muted">→ plays as BAT ${p.bat + fm.bat} · BOWL ${p.bowl + fm.bowl}</span></div>`
       : '<div class="form-line muted">Form: steady (no bonus or penalty)</div>';
     // Städteliga rows once the club era started; the old Länderliga only if the player has matches in it
-    const showLiga = C.clubEra(state.db);
-    const hasOld = !showLiga;       // in the club era the old Länderliga isn't shown on the player card
-    const oldLbl = showLiga ? 'Länderliga (old)' : 'Länderliga';
+    const showLiga = C.clubEra(state.db) && inSeason('liga');
+    const hasOld = !C.clubEra(state.db) || (season && season.key === 'early');       // in the club era the old Länderliga isn't shown on the player card
+    const oldLbl = C.clubEra(state.db) ? 'Länderliga (old)' : 'Länderliga';
     const totrN = C.clubEra(db) ? (C.totrCounts(db)[pid] || 0) : 0;
     modalCard.innerHTML = `<div class="cc-kicker">${roleName} · ${p.type === 'pace' ? 'Pace' : 'Spin'} · BAT ${p.bat} · BOWL ${p.bowl}</div>
       <div class="name-row"><h2 style="margin:4px 0">${esc(p.name)}${formIcon(fm)}</h2><button class="link-btn" id="btn-rename">✏️ Rename</button></div>
@@ -3340,21 +3370,24 @@
         <p class="form-msg" id="rename-msg"></p>
       </form>
       <p class="muted" style="margin:0 0 12px;font-size:14px">${C.clubEra(state.db) ? `Club: <b>${esc(tname('cup', p.city))}</b>${hasOld ? ` · Länderliga (old): ${p.state ? esc(tname('league', p.state)) : '–'}` : ''}` : `Städtepokal: ${esc(tname('cup', p.city))} · Länderliga: ${p.state ? esc(tname('league', p.state)) : 'not in a state squad'}`}<br>
-        Player of the match: <b>${st.all.motm}</b> · Player of the series: <b>${st.all.pos}</b>${seriesTitles(pid)}${C.clubEra(db) ? ` · Team of the Round: <b>${totrN}</b>` : ''}</p>
+        Player of the match: <b>${(db.stats[pid] || st0).all ? (db.stats[pid] || st0).all.motm : 0}</b> · Player of the series: <b>${(db.stats[pid] || st0).all ? (db.stats[pid] || st0).all.pos : 0}</b>${seriesTitles(pid)}${C.clubEra(db) ? ` · Team of the Round: <b>${totrN}</b>` : ''}</p>
       ${teamHistoryHTML(pid)}
+      <div class="ps-season"><select id="ps-season" aria-label="Season"><option value="all">All seasons</option>${seasons.map(x => `<option value="${x.key}" ${season && x.key === season.key ? 'selected' : ''}>${esc(x.label)}${x.current ? ' (now)' : ''}</option>`).join('')}</select>
+        ${season ? `<span class="muted">${esc(season.parts)}</span>` : ''}</div>
       <h3>Batting</h3>
       <div class="table-scroll"><table class="card"><thead><tr><th></th><th>Mat</th><th>Inn</th><th>Runs</th><th>Balls</th><th>HS</th><th>Avg</th><th>SR</th><th>4s</th><th>6s</th><th>30/50</th></tr></thead><tbody>
-        ${row('Career', st.all, 'all')}${showLiga ? row('Städteliga', st.liga, 'liga') : ''}${row('Städtepokal', st.cup, 'cup')}${hasOld ? row(oldLbl, st.league, 'league') : ''}</tbody></table></div>
+        ${row(season ? season.label : 'Career', st.all, 'all')}${showLiga ? row('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? row('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? row(oldLbl, st.league, 'league') : ''}</tbody></table></div>
       <h3 style="margin-top:14px">Bowling</h3>
       <div class="table-scroll"><table class="card"><thead><tr><th></th><th>Ov</th><th>M</th><th>R</th><th>W</th><th>Best</th><th>Avg</th><th>Econ</th><th>Dots</th></tr></thead><tbody>
-        ${brow('Career', st.all, 'all')}${showLiga ? brow('Städteliga', st.liga, 'liga') : ''}${brow('Städtepokal', st.cup, 'cup')}${hasOld ? brow(oldLbl, st.league, 'league') : ''}</tbody></table></div>
+        ${brow(season ? season.label : 'Career', st.all, 'all')}${showLiga ? brow('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? brow('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? brow(oldLbl, st.league, 'league') : ''}</tbody></table></div>
       <h3 style="margin-top:14px">Recent matches</h3>
-      <div class="ps-recents">${showLiga ? recentHTML('liga', 'Städteliga') : ''}${recentHTML('cup', 'Städtepokal')}${!showLiga ? recentHTML('league', oldLbl) : ''}</div>
+      <div class="ps-recents">${showLiga ? recentHTML('liga', 'Städteliga') : ''}${inSeason('cup') ? recentHTML('cup', 'Städtepokal') : ''}${hasOld && inSeason('league') ? recentHTML('league', oldLbl) : ''}</div>
       <div style="margin-top:14px"><button class="primary" id="btn-close-modal">${state.modalBack ? '← Back' : 'Close'}</button></div>`;
     modal.hidden = false;
     document.getElementById('btn-close-modal').onclick = () => { if (state.modalBack) { const back = state.modalBack; state.modalBack = null; back(); } else modal.hidden = true; };
     modalCard.querySelectorAll('[data-match]').forEach(b => b.onclick = () => { state.modalBack = null; openMatchCard(b.dataset.match); });
     const back = state.modalBack;
+    document.getElementById('ps-season').onchange = e => openPlayer(pid, { back, season: e.target.value });
     const form = document.getElementById('rename-form');
     document.getElementById('btn-rename').onclick = () => { form.hidden = false; const i = document.getElementById('rename-in'); i.focus(); i.select(); };
     document.getElementById('rename-cancel').onclick = () => { form.hidden = true; };
