@@ -3100,7 +3100,9 @@
     if (Math.abs(t.clientX - tStart.x) > 10 || Math.abs(t.clientY - tStart.y) > 10) { clearTimeout(qTimer); qTimer = null; }
   }, { passive: true });
   document.addEventListener('touchend', () => { if (!qSuppressClick) { clearTimeout(qTimer); qTimer = null; } tStart = null; }, { passive: true });
-  document.addEventListener('click', e => { if (qSuppressClick) { qSuppressClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('click', e => { if (qSuppressClick) { qSuppressClick = false; e.preventDefault(); e.stopPropagation(); return; } hideQuick(); }, true);
+  // a click (opening a card) or a page change can remove the hovered name without a pointerout: close the quick look then
+  document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && qEl && !qEl.isConnected) hideQuick(); }, { passive: true });
   document.addEventListener('contextmenu', e => { if (qTarget(e) && !quick.hidden) e.preventDefault(); });
   window.addEventListener('scroll', hideQuick, { passive: true });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideQuick(); });
@@ -3220,10 +3222,11 @@
     return chips.length ? `<div class="honours">${chips.join('')}</div>` : '<p class="muted" style="font-size:13px">No honours yet.</p>';
   }
 
-  // The club's last 5 seasons: Städteliga place and how far it got in the Städtepokal
+  // Every season of the club: Städteliga place and how far it got in the Städtepokal, with won-lost
   function lastSeasonsHTML(id) {
     const db = state.db;
-    const cups = db.competitions.filter(c => C.newCup(c)).sort((a, b) => (a.startedAt || '').localeCompare(b.startedAt || '')).slice(-5).reverse();
+    const cups = db.competitions.filter(c => C.newCup(c)).sort((a, b) => (a.startedAt || '').localeCompare(b.startedAt || '')).reverse();
+    const recOf = h => h.rec && h.rec !== '0W 0L' ? ` <span class="l5-rec">${h.rec}</span>` : '';
     if (!cups.length) return '';
     const tag = (c) => `<span class="l5-s">S${c.season}</span>`;
     const ligaCell = (cup) => {
@@ -3234,7 +3237,7 @@
       const ic = h.cls === 'champ' ? '🏆 ' : h.cls === 'champ2' ? '🥇 ' : '';
       const mv = / · (promoted|relegated)$/.exec(h.table);
       const tbl = h.table.replace(/ · (promoted|relegated)$/, '');
-      return `${tag(l)}${ic}${esc(tbl)}${h.line ? ` <span class="muted">· ${esc(h.line)}</span>` : ''}${mv ? (mv[1] === 'promoted' ? ' <span class="l5-up">⬆ promoted</span>' : ' <span class="l5-down">⬇ relegated</span>') : ''}${h.running ? ' <span class="l5-now">now</span>' : ''}`;
+      return `${tag(l)}${ic}${esc(tbl)}${h.line ? ` <span class="muted">· ${esc(h.line)}</span>` : ''}${mv ? (mv[1] === 'promoted' ? ' <span class="l5-up">⬆ promoted</span>' : ' <span class="l5-down">⬇ relegated</span>') : ''}${recOf(h)}${h.running ? ' <span class="l5-now">now</span>' : ''}`;
     };
     const cupCell = (c) => {
       const h = teamSeasonLine(c, 'cup', id);
@@ -3247,11 +3250,11 @@
       let pos = '';
       if (c.status === 'complete') { const i = C.cupRanking(db, c).indexOf(id); if (i >= 0) pos = ` <span class="muted">· ${ordinal(i + 1)} of ${C.cupRanking(db, c).length}</span>`; }
       else pos = ` <span class="muted">· ${esc(h.table)}</span>`;
-      return `${tag(c)}${stage}${pos}${h.running ? ' <span class="l5-now">now</span>' : ''}`;
+      return `${tag(c)}${stage}${pos}${recOf(h)}${h.running ? ' <span class="l5-now">now</span>' : ''}`;
     };
     return `<div class="l5"><div class="l5-head"><span class="ps-liga"><span class="ps-dot"></span>Städteliga</span><span class="ps-cup"><span class="ps-dot"></span>Städtepokal</span></div>
       ${cups.map(c => `<div class="l5-row"><div>${ligaCell(c)}</div><div>${cupCell(c)}</div></div>`).join('')}
-      <p class="muted" style="font-size:12px;margin:6px 0 0">Last ${cups.length} season${cups.length === 1 ? '' : 's'}, newest first. Before the city clubs there was no Städteliga.</p></div>`;
+      <p class="muted" style="font-size:12px;margin:6px 0 0">All ${cups.length} season${cups.length === 1 ? '' : 's'}, newest first, with matches won and lost. Before the city clubs there was no Städteliga.</p></div>`;
   }
 
   function openTeam(kind, id) {
@@ -3314,7 +3317,7 @@
       ${isClub ? [['liga', 'Last 5 Städteliga matches'], ['cup', 'Last 5 Städtepokal matches']].map(([k, title]) => { const l = lastOf(k);
           return acc('last-' + k, title, formOf(l), l.length ? `<ul class="tm-list">${l.map(matchRow).join('')}</ul>` : '<p class="muted">No matches played yet.</p>'); }).join('')
         : acc('last', 'Last 5 matches', form, lastRows ? `<ul class="tm-list">${lastRows}</ul>` : '<p class="muted">No matches played yet.</p>')}
-      ${acc('history', 'Season history', hist.length ? `${hist.length} season${hist.length === 1 ? '' : 's'}` : '', histRows ? `<ul class="tm-list tm-hist">${histRows}</ul>` : '<p class="muted">No seasons yet.</p>')}
+      ${isClub ? '' : acc('history', 'Season history', hist.length ? `${hist.length} season${hist.length === 1 ? '' : 's'}` : '', histRows ? `<ul class="tm-list tm-hist">${histRows}</ul>` : '<p class="muted">No seasons yet.</p>')}
       ${acc('bat', 'Top batters', topBat.length ? esc(pm[topBat[0][0]] ? pm[topBat[0][0]].name : '') + ` · ${topBat[0][1].r}` : '', `${batRows ? `<ol class="tm-top">${batRows}</ol>` : '<p class="muted">–</p>'}<p class="muted tm-note">Only matches played for ${esc(t.name)}.</p>`)}
       ${acc('bowl', 'Top bowlers', topBowl.length ? esc(pm[topBowl[0][0]] ? pm[topBowl[0][0]].name : '') + ` · ${topBowl[0][1].w}` : '', `${bowlRows ? `<ol class="tm-top">${bowlRows}</ol>` : '<p class="muted">–</p>'}<p class="muted tm-note">Only matches played for ${esc(t.name)}.</p>`)}
       ${isClub ? clubRecordsAcc(id, kind) : ''}
