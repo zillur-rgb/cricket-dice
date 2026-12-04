@@ -1654,7 +1654,7 @@
     </button>`;
   }
 
-  function seasonRecordsHTML(comp) {
+  function seasonRecordsHTML(comp, title) {
     const R = C.seasonRecords(state.db, comp.id);
     if (!R) return '';
     const pm = pmap(), kind = comp.kind;
@@ -1670,7 +1670,7 @@
     if (R.strikeRate) cards.push(card('Best strike rate', R.strikeRate.val, `${who(R.strikeRate.pid)} · min. 30 balls`));
     if (R.economy) cards.push(card('Best economy', R.economy.val, `${who(R.economy.pid)} · min. 3 overs`));
     if (R.pom) cards.push(card('Most Player of the Match', R.pom.val, who(R.pom.pid)));
-    return `<h3 class="po-h" style="margin-top:22px">Season records</h3><div class="rec-grid">${cards.join('')}</div>`;
+    return `<h3 class="po-h" style="margin-top:22px">${title || 'Season records'}</h3><div class="rec-grid">${cards.join('')}</div>`;
   }
 
   // team a player belongs to: in that season's squads (comp), or today's squads (kind)
@@ -1688,6 +1688,27 @@
       const ids = new Set(comp.divisions[d]);
       return { d, label: `${d}. Liga`, pids: new Set(squads.filter(t => ids.has(t.id)).flatMap(t => t.players)) };
     });
+  }
+  function seriesRaceHTML(race, title, tf) {
+    return `<div class="lead race"><h3>${title}</h3>
+        ${race.length ? `<ol>${race.slice(0, 5).map(r => `<li><span class="ln"><button class="plink" data-player="${r.pid}">${esc(r.name)}</button>${teamTag(tf(r.pid))}</span><span class="race-sub">${r.runs} runs · ${r.wkts} wkt${r.wkts === 1 ? '' : 's'} · ${r.motm} PoM</span><span class="num">${r.points} <small>pts</small></span></li>`).join('')}</ol>`
+          : '<p class="muted" style="font-size:13px">No matches yet.</p>'}</div>`;
+  }
+  // Städteliga: the leaders of one division, shown under its table (the 1. Liga tab also gets the season records)
+  function divLeadersHTML(comp, d) {
+    const db = state.db;
+    const x = (divSplit(comp) || []).find(z => z.d === d);
+    if (!x) return '';
+    const st = onlyPids(C.competitionStats(db, comp.id), x.pids);
+    const tf = playerTeamFn(comp.kind, comp);
+    const race = C.seriesRace(db, comp.id).filter(r => x.pids.has(r.pid));
+    const pos = d === 1 && comp.summary && comp.summary.playerOfSeries;
+    return `<section class="div-lead div-${d}" style="margin-top:18px"><h3 class="div-lb-h div-${d}">${d}. Liga leaders</h3>
+      ${pos ? `<p class="muted note" style="margin-top:0">Player of the series (whole ${esc(comp.name)}): <button class="plink" data-player="${pos.pid}">${esc(pmap()[pos.pid] ? pmap()[pos.pid].name : pos.pid)}</button></p>` : ''}
+      ${seriesRaceHTML(race, 'Points race', tf)}
+      <div class="leaders" style="margin-top:14px">${leadersHTML(st, 'runs', 5, 'Most runs', tf)}${leadersHTML(st, 'wkts', 5, 'Most wickets', tf)}</div>
+      <p class="muted note">Only matches in the ${d}. Liga this season. Points add up each player's match performances: runs, strike rate, wickets and economy.</p></section>
+      ${d === 1 ? seasonRecordsHTML(comp, `${esc(comp.name)} season records · all divisions`) : ''}`;
   }
   const onlyPids = (st, pids) => Object.fromEntries(Object.entries(st).filter(([pid]) => pids.has(pid)));
   const teamTag = t => t ? `<span class="lt"><span class="dot" style="background:${t.color}"></span>${esc(t.name)}</span>` : '';
@@ -2117,7 +2138,7 @@
       return;
     }
     const baseTabs = kind === 'liga'
-      ? [['div1', '1. Liga'], ['div2', '2. Liga'], ['div3', '3. Liga'], ...(comp && comp.tableOnly ? [] : [['playoffs', 'Playoffs']]), ['fixtures', 'Fixtures'], ['leaders', 'Leaders'], ['squads', 'Squads']]
+      ? [['div1', '1. Liga'], ['div2', '2. Liga'], ['div3', '3. Liga'], ...(comp && comp.tableOnly ? [] : [['playoffs', 'Playoffs']]), ['fixtures', 'Fixtures'], ['squads', 'Squads']]
       : kind === 'league'
       ? comp.format === 'div'
         ? [['div1', '1. Liga'], ['div2', '2. Liga'], ['playoffs', 'Playoffs'], ['fixtures', 'Fixtures'], ['leaders', 'Leaders'], ['squads', 'Squads']]
@@ -2126,7 +2147,7 @@
         ? [['groups', 'Groups'], ['round2', 'Second round'], ['knockout', 'Knockout'], ['fixtures', 'Fixtures'], ['leaders', 'Leaders'], ['squads', 'Squads']]
         : [['groups', 'Groups'], ['knockout', 'Knockout'], ['fixtures', 'Fixtures'], ['leaders', 'Leaders'], ['squads', 'Squads']];
     const draftOf = comp.transfers && comp.transfers.ref ? (compById(comp.transfers.ref) || {}).transfers : comp.transfers;
-    const withTotr = (kind === 'liga' || kind === 'cup') ? baseTabs.flatMap(t => (t[0] === 'leaders' ? [t, ['totr', 'Team of the Round']] : [t])) : baseTabs;
+    const withTotr = (kind === 'liga' || kind === 'cup') ? baseTabs.flatMap(t => (t[0] === (kind === 'liga' ? 'fixtures' : 'leaders') ? [t, ['totr', 'Team of the Round']] : [t])) : baseTabs;
     const tabs = draftOf ? withTotr.concat([['transfers', draftOf.picks ? 'Draft' : 'Transfers']]) : withTotr;
     let tab = state.compTab[kind];
     if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
@@ -2190,9 +2211,7 @@
       const st = C.competitionStats(db, comp.id);
       const tf = playerTeamFn(kind, comp);
       const allRace = C.seriesRace(db, comp.id);
-      const raceHTML = (race, title) => `<div class="lead race"><h3>${title}</h3>
-        ${race.length ? `<ol>${race.slice(0, 5).map(r => `<li><span class="ln"><button class="plink" data-player="${r.pid}">${esc(r.name)}</button>${teamTag(tf(r.pid))}</span><span class="race-sub">${r.runs} runs · ${r.wkts} wkt${r.wkts === 1 ? '' : 's'} · ${r.motm} PoM</span><span class="num">${r.points} <small>pts</small></span></li>`).join('')}</ol>`
-          : '<p class="muted" style="font-size:13px">No matches yet.</p>'}</div>`;
+      const raceHTML = (race, title) => seriesRaceHTML(race, title, tf);
       const note = '<p class="muted note">Points add up each player\'s match performances: runs, strike rate, wickets and economy.</p>';
       const split = divSplit(comp);
       if (split) {
@@ -2679,7 +2698,7 @@
         + (d > 1 ? ` <span class="zone up">Top 2</span> go up to the ${d - 1}. Liga.` : '')
         + (down ? ` <span class="zone rel">${down === 1 ? 'Bottom club' : 'Bottom 2'}</span> ${down === 1 ? 'goes' : 'go'} down to the ${d + 1}. Liga.` : '')
         + (ch ? ` <b>Changeover season:</b> from next season every division has 7 clubs (Dresden joins, and all 21 clubs play the Städteliga), so this time ${d === 1 ? 'only the bottom club goes down' : d === 2 ? 'nobody goes down' : 'the 3. Liga is joined by the 2 Städtepokal-only clubs and Dresden'}.` : '');
-      return intro + standingsTable('liga', rows, 0, cls) + `<p class="muted note">${note} ${comp.tableOnly ? 'The title, promotion' : 'Promotion'} and relegation go by this table. Win 2 pts. Level on points: net run rate decides.</p>` + (comp.stage === 'league' && comp.status !== 'complete' ? raceHTML(comp, { type: 'div', d }) : '');
+      return intro + standingsTable('liga', rows, 0, cls) + `<p class="muted note">${note} ${comp.tableOnly ? 'The title, promotion' : 'Promotion'} and relegation go by this table. Win 2 pts. Level on points: net run rate decides.</p>` + divLeadersHTML(comp, d);
     }
     const prev = comp.divisionsFrom ? state.db.competitions.find(c => c.kind === 'league' && c.season === comp.divisionsFrom) : null;
     const moved = prev && prev.summary ? (d === 1 ? prev.summary.promoted : prev.summary.relegated) : null;
