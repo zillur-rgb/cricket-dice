@@ -2846,6 +2846,26 @@
     if (!seasonStatsCache || seasonStatsCache.db !== db || seasonStatsCache.key !== key) seasonStatsCache = { db, key, st: C.computeStats(db, new Set(season.ids)) };
     return seasonStatsCache.st;
   }
+  // Runs and wickets per season on the player card (oldest season first)
+  const seasonAllCache = new Map();
+  function seasonChartHTML(db, pid, seasons) {
+    const list = seasons.slice().reverse().map(x => {
+      const key = `${x.key}|${x.ids.join(',')}|${db.matches.length}`;
+      if (!seasonAllCache.has(key)) seasonAllCache.set(key, C.computeStats(db, new Set(x.ids)));
+      const a = (seasonAllCache.get(key)[pid] || {}).all || {};
+      return { x, mat: a.mat || 0, runs: a.runs || 0, wkts: a.wkts || 0 };
+    });
+    if (list.filter(r => r.mat).length < 2) return '';
+    const bars = (field, cls, unit) => {
+      const max = Math.max(1, ...list.map(r => r[field]));
+      return `<div class="sc-chart"><div class="sc-h">${unit} per season</div>${list.map(r => `<div class="sc-row">
+        <span class="sc-l" title="${esc(r.x.parts)}">${r.x.key === 'early' ? 'Early' : 'S' + r.x.key.slice(1)}</span>
+        <span class="sc-track"><span class="sc-bar ${cls}" style="width:${(r[field] * 100 / max).toFixed(1)}%"></span></span>
+        <span class="sc-v num">${r.mat ? r[field] : '<span class="muted">–</span>'}</span></div>`).join('')}</div>`;
+    };
+    return `<h3 style="margin-top:14px">Season by season</h3><div class="sc-wrap">${bars('runs', 'runs', 'Runs')}${bars('wkts', 'wkts', 'Wickets')}</div>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">– = did not play that season. Pick a season above for the full numbers.</p>`;
+  }
   function renderPlayers() {
     const db = state.db, pm = pmap();
     const q = state.plSearch.trim().toLowerCase();
@@ -3246,9 +3266,11 @@
     const comps = db.competitions.filter(c => kinds.includes(c.kind)).sort((a, b) => (a.startedAt || '').localeCompare(b.startedAt || ''));
     const mine = db.matches.filter(m => kinds.includes(m.comp) && m.innings.some(I => I.team === id));
     // last 5 matches
-    const last5 = mine.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')).slice(-5).reverse();
-    const form = last5.slice().reverse().map(m => m.winner === id ? '<span class="form w">W</span>' : '<span class="form l">L</span>').join('');
-    const lastRows = last5.map(m => {
+    const byDate = mine.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    const last5 = byDate.slice(-5).reverse();
+    const formOf = list => list.slice().reverse().map(m => m.winner === id ? '<span class="form w">W</span>' : '<span class="form l">L</span>').join('');
+    const form = formOf(last5);
+    const matchRow = m => {
       const main = m.innings.filter(I => !I.superOver);
       const us = main.find(I => I.team === id), them = main.find(I => I.team !== id);
       const opp = C.teamOf(db, kind, them.team) || { name: them.team };
@@ -3258,7 +3280,9 @@
         <div class="num">${us.runs}/${us.wkts} (${E.oversStr(us.balls)}) · ${them.runs}/${them.wkts} (${E.oversStr(them.balls)})</div>
         <div class="muted" style="font-size:12px">${esc(m.result)}${m.motm && pm[m.motm] ? ` · PoM ${esc(pm[m.motm].name)}` : ''}</div></div>
         <button class="plink" data-match="${m.id}">Card</button></li>`;
-    }).join('');
+    };
+    const lastRows = last5.map(matchRow).join('');
+    const lastOf = k => byDate.filter(m => m.comp === k).slice(-5).reverse();
     // season history
     const hist = comps.map(c => teamSeasonLine(c, c.kind, id)).filter(Boolean).reverse();
     const histRows = hist.map(h => `<li><span class="tm-season">${isClub ? `<span class="tm-comp ps-${h.comp.kind}">${h.comp.kind === 'liga' ? 'Liga' : 'Pokal'}</span>` : ''}S${h.season}</span>
@@ -3272,8 +3296,8 @@
       if (I.team === id) for (const b of I.batting) { const s = bat[b.pid] = bat[b.pid] || { r: 0, b: 0, inn: 0, out: 0, hs: 0 }; s.r += b.r; s.b += b.b; s.inn++; if (b.out) s.out++; s.hs = Math.max(s.hs, b.r); }
       else for (const w of I.bowling) { const s = bowl[w.pid] = bowl[w.pid] || { w: 0, r: 0, balls: 0 }; s.w += w.w; s.r += w.r; s.balls += w.balls; }
     }
-    const topBat = Object.entries(bat).sort((a, b) => b[1].r - a[1].r || a[1].b - b[1].b).slice(0, 3);
-    const topBowl = Object.entries(bowl).sort((a, b) => b[1].w - a[1].w || a[1].r - b[1].r).slice(0, 3);
+    const topBat = Object.entries(bat).sort((a, b) => b[1].r - a[1].r || a[1].b - b[1].b).slice(0, 5);
+    const topBowl = Object.entries(bowl).sort((a, b) => b[1].w - a[1].w || a[1].r - b[1].r).slice(0, 5);
     const nm = pid => pm[pid] ? `<button class="plink" data-player="${pid}">${esc(pm[pid].name)}</button>${formIconOf(pid)}` : esc(pid);
     const batRows = topBat.map(([pid, s]) => `<li>${nm(pid)}<span class="num">${s.r} <small>runs · ${s.inn} inns · SR ${s.b ? (s.r * 100 / s.b).toFixed(0) : '–'} · HS ${s.hs}</small></span></li>`).join('');
     const bowlRows = topBowl.map(([pid, s]) => `<li>${nm(pid)}<span class="num">${s.w} <small>wkts · econ ${s.balls ? (s.r * 6 / s.balls).toFixed(1) : '–'}</small></span></li>`).join('');
@@ -3285,22 +3309,48 @@
       <h2 class="tm-title"><span class="dot" style="background:${t.color}"></span>${esc(t.name)}${kind === 'cup' ? rankChip(id) : ''}</h2>
       ${kind === 'cup' && rankInfo().byId[id] ? `<div class="muted tm-rank">Club ranking: <b>#${rankInfo().byId[id].rank}</b> of ${rankInfo().rows.length} · ${rankInfo().byId[id].pts} pts</div>` : ''}
       ${form ? `<div class="tm-form">Form ${form}</div>` : ''}
-      ${isClub ? `<h3 class="tm-h">Honours</h3>${honoursHTML(clubHonours(id))}${lastSeasonsHTML(id)}` : ''}
-      <h3 class="tm-h">Last 5 matches</h3>
-      ${lastRows ? `<ul class="tm-list">${lastRows}</ul>` : '<p class="muted">No matches played yet.</p>'}
-      <h3 class="tm-h">Season history</h3>
-      ${histRows ? `<ul class="tm-list tm-hist">${histRows}</ul>` : '<p class="muted">No seasons yet.</p>'}
-      <div class="tm-tops">
-        <div><h3 class="tm-h">Top batters</h3>${batRows ? `<ol class="tm-top">${batRows}</ol>` : '<p class="muted">–</p>'}</div>
-        <div><h3 class="tm-h">Top bowlers</h3>${bowlRows ? `<ol class="tm-top">${bowlRows}</ol>` : '<p class="muted">–</p>'}</div>
+      <div class="tm-accs">
+      ${isClub ? acc('honours', 'Honours', honoursHint(clubHonours(id)), `${honoursHTML(clubHonours(id))}${lastSeasonsHTML(id)}`) : ''}
+      ${isClub ? [['liga', 'Last 5 Städteliga matches'], ['cup', 'Last 5 Städtepokal matches']].map(([k, title]) => { const l = lastOf(k);
+          return acc('last-' + k, title, formOf(l), l.length ? `<ul class="tm-list">${l.map(matchRow).join('')}</ul>` : '<p class="muted">No matches played yet.</p>'); }).join('')
+        : acc('last', 'Last 5 matches', form, lastRows ? `<ul class="tm-list">${lastRows}</ul>` : '<p class="muted">No matches played yet.</p>')}
+      ${acc('history', 'Season history', hist.length ? `${hist.length} season${hist.length === 1 ? '' : 's'}` : '', histRows ? `<ul class="tm-list tm-hist">${histRows}</ul>` : '<p class="muted">No seasons yet.</p>')}
+      ${acc('bat', 'Top batters', topBat.length ? esc(pm[topBat[0][0]] ? pm[topBat[0][0]].name : '') + ` · ${topBat[0][1].r}` : '', `${batRows ? `<ol class="tm-top">${batRows}</ol>` : '<p class="muted">–</p>'}<p class="muted tm-note">Only matches played for ${esc(t.name)}.</p>`)}
+      ${acc('bowl', 'Top bowlers', topBowl.length ? esc(pm[topBowl[0][0]] ? pm[topBowl[0][0]].name : '') + ` · ${topBowl[0][1].w}` : '', `${bowlRows ? `<ol class="tm-top">${bowlRows}</ol>` : '<p class="muted">–</p>'}<p class="muted tm-note">Only matches played for ${esc(t.name)}.</p>`)}
+      ${isClub ? clubRecordsAcc(id, kind) : ''}
+      ${squad ? acc('squad', 'Current squad', `${squad.players.length} players`, `<div class="tm-squad">${squad.players.map(pid => nm(pid)).join(', ')}</div>`) : ''}
       </div>
-      <p class="muted" style="font-size:12px;margin-top:8px">Top batters and bowlers count only matches played for ${esc(t.name)}.</p>
-      ${squad ? `<h3 class="tm-h">Current squad</h3><div class="tm-squad">${squad.players.map(pid => nm(pid)).join(', ')}</div>` : ''}
       <div class="btn-row" style="justify-content:flex-end;margin-top:14px"><button class="secondary" id="tm-close">Close</button></div>`;
     modal.hidden = false;
     bindPlayerLinks(modalCard);
     modalCard.querySelectorAll('[data-match]').forEach(b => b.onclick = () => openMatchCard(b.dataset.match));
+    modalCard.querySelectorAll('details[data-acc]').forEach(d => d.ontoggle = () => { if (d.open) state.tmOpen.add(d.dataset.acc); else state.tmOpen.delete(d.dataset.acc); });
     document.getElementById('tm-close').onclick = () => { modal.hidden = true; };
+  }
+  // Team card sections fold open and shut; the ones you opened stay open for the next card
+  function acc(key, title, hint, body) {
+    if (!state.tmOpen) state.tmOpen = new Set(['honours']);
+    return `<details class="tm-acc" data-acc="${key}" ${state.tmOpen.has(key) ? 'open' : ''}><summary><span class="tm-acc-t">${title}</span><span class="tm-acc-hint">${hint || ''}</span></summary><div class="tm-acc-body">${body}</div></details>`;
+  }
+  function honoursHint(h) {
+    const big = h.liga[1] + h.cup;
+    return big ? `🏆 ${big} title${big === 1 ? '' : 's'}` : (h.liga[2] + h.liga[3]) ? `${h.liga[2] + h.liga[3]} division title${h.liga[2] + h.liga[3] === 1 ? '' : 's'}` : '';
+  }
+  function clubRecordsAcc(id, kind) {
+    const db = state.db, pm = pmap();
+    const { R, rec, streak, current } = C.clubRecords(db, id);
+    if (!rec.all.p) return acc('records', 'Club records', '', '<p class="muted">No matches played yet.</p>');
+    const pct = r => r.p ? Math.round(r.w * 100 / r.p) + '%' : '–';
+    const opp = x => { const o = x && C.teamOf(db, 'cup', x); return o ? esc(o.name) : ''; };
+    const who = r => r.pid ? `<button class="plink" data-player="${r.pid}">${esc(pm[r.pid] ? pm[r.pid].name : r.pid)}</button>${r.pid2 ? ` & <button class="plink" data-player="${r.pid2}">${esc(pm[r.pid2] ? pm[r.pid2].name : r.pid2)}</button>` : ''} · ` : '';
+    const rows = C.CLUB_RECORD_ORDER.filter(([k]) => R[k]).map(([k, label]) => { const r = R[k];
+      return `<li><div class="cr-l">${label}</div><div class="cr-v"><b class="num">${esc(String(r.val))}</b> <span class="muted">${esc(r.sub || '')}</span></div>
+        <div class="cr-m muted">${who(r)}v ${opp(r.opp)} · <span class="ps-${r.kind}">${esc(r.comp)} S${r.season}</span></div>
+        <button class="plink cr-card" data-match="${r.match}">Card</button></li>`; }).join('');
+    const sum = `<div class="cr-sum"><span>Played <b>${rec.all.p}</b> · Won <b>${rec.all.w}</b> · Lost <b>${rec.all.l}</b> <span class="muted">(${pct(rec.all)})</span></span>
+      ${rec.liga.p ? `<span class="ps-liga">Städteliga <b>${rec.liga.w}–${rec.liga.l}</b></span>` : ''}${rec.cup.p ? `<span class="ps-cup">Städtepokal <b>${rec.cup.w}–${rec.cup.l}</b></span>` : ''}
+      ${streak ? `<span>Longest winning run <b>${streak.n}</b>${current > 1 ? ` <span class="muted">(now ${current} in a row)</span>` : ''}</span>` : ''}</div>`;
+    return acc('records', 'Club records', `${rec.all.w}–${rec.all.l} all time`, `${sum}<ul class="cr-list">${rows}</ul><p class="muted tm-note">Städteliga and Städtepokal matches only.</p>`);
   }
   // any team name marked with data-team opens its card
   document.addEventListener('click', e => {
@@ -3380,6 +3430,7 @@
       <h3 style="margin-top:14px">Bowling</h3>
       <div class="table-scroll"><table class="card"><thead><tr><th></th><th>Ov</th><th>M</th><th>R</th><th>W</th><th>Best</th><th>Avg</th><th>Econ</th><th>Dots</th></tr></thead><tbody>
         ${brow(season ? season.label : 'Career', st.all, 'all')}${showLiga ? brow('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? brow('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? brow(oldLbl, st.league, 'league') : ''}</tbody></table></div>
+      ${season ? '' : seasonChartHTML(db, pid, seasons)}
       <h3 style="margin-top:14px">Recent matches</h3>
       <div class="ps-recents">${showLiga ? recentHTML('liga', 'Städteliga') : ''}${inSeason('cup') ? recentHTML('cup', 'Städtepokal') : ''}${hasOld && inSeason('league') ? recentHTML('league', oldLbl) : ''}</div>
       <div style="margin-top:14px"><button class="primary" id="btn-close-modal">${state.modalBack ? '← Back' : 'Close'}</button></div>`;

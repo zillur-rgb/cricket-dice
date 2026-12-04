@@ -1067,6 +1067,51 @@
     }
     return R;
   }
+  // Records of one city club: its best and worst moments in the Städteliga and the Städtepokal.
+  // Each entry carries the match so the card can open its scorecard.
+  function clubRecords(db, id) {
+    const R = {};
+    const put = (key, score, data) => { if (!R[key] || score > R[key].score) R[key] = { key, score, ...data }; };
+    const rec = { all: { p: 0, w: 0, l: 0 }, liga: { p: 0, w: 0, l: 0 }, cup: { p: 0, w: 0, l: 0 } };
+    let streak = 0, best = null, cur = null;
+    const ms = db.matches.filter(m => (m.comp === 'liga' || m.comp === 'cup') && m.innings.some(I => I.team === id))
+      .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    for (const m of ms) {
+      const main = m.innings.filter(I => !I.superOver);
+      const k = main.findIndex(I => I.team === id);
+      const us = main[k], them = main[1 - k];
+      if (!us) continue;
+      const base = { match: m.id, comp: m.compName, kind: m.comp, season: m.season, opp: them ? them.team : null };
+      const won = m.winner === id;
+      for (const r of [rec.all, rec[m.comp]]) { r.p++; if (won) r.w++; else if (m.winner) r.l++; }
+      if (won) { streak++; if (!cur) cur = { from: m }; cur.to = m; if (!best || streak > best.n) best = { n: streak, from: cur.from, to: m }; }
+      else { streak = 0; cur = null; }
+      put('highTotal', us.runs * 1000 - us.balls, { ...base, val: `${us.runs}/${us.wkts}`, sub: `${E.oversStr(us.balls)} ov` });
+      const lostOrFirst = k === 0 || !won;
+      if (lostOrFirst && (k === 0 ? us.balls >= (m.overs || 5) * 6 || us.wkts >= us.batting.length + us.dnb.length : true))
+        put('lowTotal', -us.runs * 1000 + us.balls, { ...base, val: `${us.runs}/${us.wkts}`, sub: `${E.oversStr(us.balls)} ov` });
+      for (const b of us.batting) {
+        put('topScore', b.r * 1000 - b.b, { ...base, val: `${b.r}${b.out ? '' : '*'}`, pid: b.pid, sub: `${b.b} balls` });
+        if (b.s6) put('sixesInn', b.s6 * 1000 + b.r, { ...base, val: `${b.s6} sixes`, pid: b.pid, sub: `${b.r}${b.out ? '' : '*'} (${b.b})` });
+      }
+      for (const pt of us.parts || []) if (pt.p.length === 2) put('partnership', pt.r * 1000 - pt.b, { ...base, val: `${pt.r}${pt.no ? '*' : ''} (${pt.b})`, pid: pt.p[0], pid2: pt.p[1] });
+      if (them) for (const w of them.bowling) put('bestBowl', w.w * 1000 - w.r, { ...base, val: `${w.w}/${w.r}`, pid: w.pid, sub: `${E.oversStr(w.balls)} ov` });
+      if (main.length === 2 && m.winner && !(m.superOvers && m.superOvers.length)) {
+        const [a, b] = main;
+        if (m.winner === b.team) {
+          const left = (m.overs || 5) * 6 - b.balls;
+          if (won) {
+            put('highChase', b.runs * 1000 - b.balls, { ...base, val: `${b.runs}/${b.wkts}`, sub: `chasing ${a.runs + 1}` });
+            put('winBalls', left * 100 - b.wkts, { ...base, val: `${left} balls left`, sub: `${b.runs}/${b.wkts} chasing ${a.runs + 1}` });
+          } else put('lossBalls', left * 100 - b.wkts, { ...base, val: `${left} balls left`, sub: `${b.runs}/${b.wkts} chasing ${a.runs + 1}` });
+        } else if (won) put('winRuns', (a.runs - b.runs) * 1000, { ...base, val: `${a.runs - b.runs} runs`, sub: `${a.runs}/${a.wkts} v ${b.runs}/${b.wkts}` });
+        else put('lossRuns', (a.runs - b.runs) * 1000, { ...base, val: `${a.runs - b.runs} runs`, sub: `${a.runs}/${a.wkts} v ${b.runs}/${b.wkts}` });
+      }
+    }
+    return { R, rec, streak: best, current: streak };
+  }
+  const CLUB_RECORD_ORDER = [['highTotal', 'Highest total'], ['lowTotal', 'Lowest total'], ['highChase', 'Highest chase'], ['winRuns', 'Biggest win (runs)'], ['winBalls', 'Biggest win (balls left)'], ['lossRuns', 'Heaviest defeat (runs)'], ['lossBalls', 'Heaviest defeat (balls left)'], ['topScore', 'Highest score'], ['bestBowl', 'Best bowling'], ['partnership', 'Highest partnership'], ['sixesInn', 'Most sixes in an innings']];
+
   const RECORD_ORDER = ['highTotal', 'highChase', 'lowTotal', 'winRuns', 'winBalls', 'topScore', 'partnership', 'fast50', 'fast30', 'sixesInn', 'bestBowl', 'careerRuns', 'careerWkts', 'careerSixes', 'careerPom'];
   // Records that a new match broke: a single-match record now held by that match, or a career record with a new holder
   function brokenRecords(before, after, matchId) {
@@ -2021,7 +2066,7 @@
     buildWorld, newDB, playerMap, teamOf, activeComp, lastComp, engineTeam,
     startCompetition, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
-    buildMatch, simulateFixture, pendingFixtures, fmtStats, blankStats: blank, statSeasons,
+    buildMatch, simulateFixture, pendingFixtures, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
     ligaFinal, allTimeRecords, brokenRecords, trophyCabinet, seasonStory, RECORD_ORDER, seasonCeremony, playerAwards,
     DERBIES, derbyOf, headToHead, roundsOf, teamOfRound, totrCounts, matchReport, playerHeadToHead,

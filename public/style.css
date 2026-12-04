@@ -945,3 +945,39 @@ body.no-scroll { overflow: hidden; }
 .dr-perf { display: flex; flex-direction: column; gap: 1px; }
 .dr-comp b { color: var(--text); font-weight: 600; }
 .dr-feed li:not(.dr-stage) { grid-template-columns: 34px minmax(0, 1fr); }
+
+/* team card: fold-out sections */
+.tm-accs { display: grid; gap: 8px; margin-top: 14px; }
+.tm-acc { border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.tm-acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 11px 14px; }
+.tm-acc > summary::-webkit-details-marker { display: none; }
+.tm-acc > summary::after { content: '▸'; color: var(--muted); transition: transform .15s; flex: none; }
+.tm-acc[open] > summary::after { transform: rotate(90deg); }
+.tm-acc-t { font-family: var(--display); text-transform: uppercase; letter-spacing: 1px; font-size: 14px; }
+.tm-acc-t { flex: 1 1 auto; min-width: 0; }
+.tm-acc-hint { margin-left: auto; font-size: 12px; color: var(--muted); display: flex; gap: 3px; align-items: center; flex: none; max-width: 55%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-acc-hint .form { min-width: 0; width: 18px; height: 18px; padding: 0; font-size: 10px; display: inline-grid; place-items: center; border-radius: 4px; }
+.tm-acc-body { padding: 0 14px 12px; }
+.tm-note { font-size: 12px; margin: 8px 0 0; }
+.cr-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-bottom: 8px; }
+.cr-sum .ps-liga, .cr-sum .ps-cup { color: var(--ps); }
+.cr-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.cr-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.cr-list li:last-child { border-bottom: 0; }
+.cr-l { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); grid-column: 1; }
+.cr-v, .cr-m { grid-column: 1; min-width: 0; }
+.cr-m { font-size: 12px; }
+.cr-m .ps-liga, .cr-m .ps-cup { color: var(--ps); }
+.cr-card { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+
+/* player card: season by season */
+.sc-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 20px; }
+.sc-chart { display: grid; gap: 5px; min-width: 0; }
+.sc-h { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.sc-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) 36px; align-items: center; gap: 8px; font-size: 13px; }
+.sc-l { font-family: var(--mono); color: var(--muted); }
+.sc-track { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; }
+.sc-bar { display: block; height: 100%; border-radius: 5px; }
+.sc-bar.runs { background: var(--accent); }
+.sc-bar.wkts { background: var(--teal); }
+.sc-v { text-align: right; font-family: var(--mono); }
