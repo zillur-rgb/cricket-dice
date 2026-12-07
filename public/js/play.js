@@ -229,13 +229,13 @@ function needlePlan(probs, k, x) {
   const cuts = OUT_ORDER.map(o => { const c = { k: o, from: acc * 100, to: (acc + probs[o]) * 100 }; acc += probs[o]; return c; });
   const i = cuts.findIndex(c => c.k === k), c = cuts[i];
   const easeOut = t => 1 - Math.pow(1 - t, 3), easeIn = t => t * t, lin = t => t, inOut = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-  if (!NEEDLE_BIG[k] || !c) return { cuts, legs: [[Math.min(99.5, x + 1.2 + Math.random() * 1.5), 640 + Math.random() * 120, easeOut], [x, 170, inOut]] };
+  if (!NEEDLE_BIG[k] || !c) return { cuts, legs: [[Math.min(99.5, x + 1 + Math.random()), 360 + Math.random() * 60, easeOut], [x, 90, inOut]] };
   const right = cuts[i + 1];
   if (right && right.to - right.from > 0.5 && Math.random() < 0.55) {     // teases the next segment, then drifts back
     const into = Math.min(right.to - 0.5, c.to + Math.min(2.6, (right.to - right.from) * 0.5));
-    return { cuts, legs: [[Math.max(0, c.to - 6), 620, easeOut], [into, 520, lin], [into, 160, lin], [x, 430, inOut]] };
+    return { cuts, legs: [[Math.max(0, c.to - 6), 330, easeOut], [into, 240, lin], [into, 70, lin], [x, 200, inOut]] };
   }
-  return { cuts, legs: [[Math.max(0, c.from - 4.5), 640, easeOut], [c.from + 0.4, 640, easeIn], [x, 330, easeOut]] };   // creeps over its own left border
+  return { cuts, legs: [[Math.max(0, c.from - 4.5), 340, easeOut], [c.from + 0.4, 300, easeIn], [x, 160, easeOut]] };   // creeps over its own left border
 }
 function animateNeedle(box, ev, pos) {
   const needle = box.querySelector('.needle'), segs = [...box.querySelectorAll('.seg')];
