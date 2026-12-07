@@ -13,7 +13,7 @@ function openRules() {
     <h2>How you play</h2>
     <p>You captain both teams. Before each ball, pick the <b>bowling plan</b> for the fielding side and the <b>shot</b> for the batting side, then press Bowl. At the start of every over you pick who bowls. Pass the phone between two people, or play both sides yourself.</p>
     <h2>Why not a plain 1–6 die?</h2>
-    <p>If a 5 means out, a batter survives only ~6 balls on average. In real T20 cricket a wicket falls roughly every 18–20 balls. So each ball is resolved from a <b>weighted table</b>. The field shows where the ball went, and the plan buttons show the chance of a wicket and of a boundary.</p>
+    <p>If a 5 means out, a batter survives only ~6 balls on average. In real T20 cricket a wicket falls roughly every 18–20 balls. So each ball is resolved from a <b>weighted table</b>. The delivery bar shows the odds, and the needle shows where the roll landed.</p>
     <h2>Base odds per legal ball (by shot)</h2>
     <table class="card"><thead><tr><th>Outcome</th><th>Defend</th><th>Normal</th><th>Attack</th></tr></thead><tbody>${rows}</tbody></table>
     <h2>What shifts the odds</h2>

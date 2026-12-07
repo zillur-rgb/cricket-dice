@@ -35,7 +35,6 @@ const state = {
   bat: 'normal',     // batting team's shot choice
   bowl: 'normal',    // bowling team's plan
   quick: false,
-  fieldSpeed: (() => { try { return localStorage.getItem('cd-field-speed') || 'fast'; } catch (_) { return 'fast'; } })(),
   busy: false,
   tab: 'feed',
   last: null,        // { ev, pos, batMode, bowlPlan }
@@ -292,7 +291,14 @@ function playBall() {
   box.innerHTML = deliveryInner(true);
   setButtonsDisabled(true);
   state.skipAnim = false;
-  animateField(box, I0, ev).then(() => { state.busy = false; advance(); ach.forEach(pushBanner); });
+  animateNeedle(box, ev, state.last.pos).then(() => {
+    state.busy = false;
+    state.fresh = true;            // the result's stamp, pop, shake or burst plays once, right after the ball
+    advance();
+    state.fresh = false;
+    if (ev.outcome === '6' || ev.outcome === 'W') { try { navigator.vibrate && navigator.vibrate(ev.outcome === 'W' ? [90, 50, 90] : [40, 40, 90]); } catch (_) { /* no vibration here */ } }
+    ach.forEach(pushBanner);
+  });
 }
 
 // Let the computer make both captains' choices (for speeding through)
