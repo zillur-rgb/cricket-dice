@@ -107,7 +107,14 @@ Everything is saved after each match into one file:
 
 - `public/engine.js`: ball-by-ball match engine
 - `public/competition.js`: squads, fixtures, standings, history and stats
-- `public/app.js`, `public/style.css`, `public/index.html`: the game UI
+- `public/js/*.js`, `public/style.css`, `public/index.html`: the game UI, in seven plain scripts that `index.html` loads in order and that share one scope (a name declared at the top of one file can be used by the files after it):
+  - `core.js`: shared state and helpers, new match, toss, game flow
+  - `play.js`: the live match (play screen, the field, scorecard, bowler picker, innings break, result)
+  - `data.js`: How it works, saving (online, offline copy, profiles), navigation and lookups
+  - `home.js`: banners, derbies, Team of the Round, head-to-head, home page, season ceremony and story
+  - `comp.js`: competition pages (tables, fixtures, draft, record pop-ups, division leaders)
+  - `cards.js`: saved scorecards, Player stats and the player card, quick look, club ranking, club card
+  - `history.js`: History page, keyboard shortcuts and start-up
 - `public/sw.js`: keeps the app's files so it opens offline
 - `server.js`: local server, saves `data/history.json`
 - `api/db.js`, `api/_handler.js`: Vercel function, saves to MongoDB

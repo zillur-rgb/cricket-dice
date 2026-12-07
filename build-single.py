@@ -4,6 +4,8 @@ root = pathlib.Path(__file__).parent / 'public'
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'cricket-dice.html')
 html = (root / 'index.html').read_text()
 body = re.search(r'<body>(.*?)<script src="engine.js">', html, re.S).group(1)
+# the UI is split into js/*.js, loaded in the order index.html lists them
+app_js = '\n'.join((root / src).read_text() for src in re.findall(r'<script src="(js/[^"]+)"', html))
 page = f'''<title>Cricket Dice</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,7 +21,7 @@ page = f'''<title>Cricket Dice</title>
 {(root / 'competition.js').read_text()}
 </script>
 <script>
-{(root / 'app.js').read_text()}
+{app_js}
 </script>
 '''
 out.write_text(page)
