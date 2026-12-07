@@ -1,8 +1,9 @@
 // Cricket Dice offline support: keeps the app's own files so the site opens without internet.
 // Network first (you always get the newest version when online), the saved copy when offline.
 // The database (/api) is never cached here; the app keeps its own offline copy of your history.
-const CACHE = 'cricket-dice-v1';
-const FILES = ['./', 'index.html', 'style.css', 'engine.js', 'competition.js', 'app.js'];
+const CACHE = 'cricket-dice-v2';
+const FILES = ['./', 'index.html', 'style.css', 'engine.js', 'competition.js',
+  'js/core.js', 'js/play.js', 'js/data.js', 'js/home.js', 'js/comp.js', 'js/cards.js', 'js/history.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

@@ -1156,7 +1156,7 @@
   // all Städteliga/Städtepokal matches between two clubs
   function headToHead(db, a, b) {
     const ms = db.matches.filter(m => (m.comp === 'cup' || m.comp === 'liga') && m.teams.includes(a) && m.teams.includes(b));
-    return { played: ms.length, a: ms.filter(m => m.winner === a).length, b: ms.filter(m => m.winner === b).length, last: ms[ms.length - 1] || null };
+    return { played: ms.length, a: ms.filter(m => m.winner === a).length, b: ms.filter(m => m.winner === b).length, last: ms[ms.length - 1] || null, list: ms };
   }
 
   // ---------------- Team of the Round ----------------
