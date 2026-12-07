@@ -34,6 +34,7 @@
     bat: 'normal',     // batting team's shot choice
     bowl: 'normal',    // bowling team's plan
     quick: false,
+    fieldSpeed: (() => { try { return localStorage.getItem('cd-field-speed') || 'fast'; } catch (_) { return 'fast'; } })(),
     busy: false,
     tab: 'feed',
     last: null,        // { ev, pos, batMode, bowlPlan }
@@ -288,16 +289,9 @@
     state.busy = true;
     const box = document.getElementById('delivery');
     box.innerHTML = deliveryInner(true);
-    const needle = box.querySelector('.needle');
     setButtonsDisabled(true);
-    if (needle && state.last.pos !== null) {
-      needle.style.left = '0%';
-      needle.classList.add('show');
-      void needle.offsetWidth;
-      needle.classList.add('sweep');
-      needle.style.left = state.last.pos + '%';
-    }
-    setTimeout(() => { state.busy = false; advance(); ach.forEach(pushBanner); }, ev.outcome === undefined ? 350 : 780);
+    state.skipAnim = false;
+    animateField(box, I0, ev).then(() => { state.busy = false; advance(); ach.forEach(pushBanner); });
   }
 
   // Let the computer make both captains' choices (for speeding through)
@@ -381,6 +375,7 @@
       });
     });
     app.querySelectorAll('.js-quick').forEach(q => q.onchange = () => { state.quick = q.checked; app.querySelectorAll('.js-quick').forEach(x => { x.checked = q.checked; }); });
+    app.querySelectorAll('.js-speed').forEach(q => q.onchange = () => { state.fieldSpeed = q.value; try { localStorage.setItem('cd-field-speed', q.value); } catch (_) { /* this session only */ } app.querySelectorAll('.js-speed').forEach(x => { x.value = q.value; }); });
     bindPlayerLinks(app);
     const i = inn();
     if (i.bowler === null && !i.done) setButtonsDisabled(true);
@@ -436,6 +431,7 @@
         <button class="primary bowl-btn" data-act="bowl">Bowl</button>
         <div class="ml-last">${last}</div>
         <div class="ml-small"><button class="secondary" data-act="auto-over">Auto over</button><button class="secondary" data-act="auto-inn">Sim inns</button></div>
+        <label class="ml-speed">Speed <select class="js-speed" aria-label="Animation speed">${speedOptions()}</select></label>
       </div>
       <div class="ml-right">
         <div class="ml-label">At the crease</div>
@@ -522,27 +518,100 @@
 
   function deliveryInner(animating) {
     const m = state.match, i = inn();
-    let probs, caption, pos = null, hit = null, flash = '';
-
-    if (!state.preview && state.last) {
-      const L = state.last, ev = L.ev;
-      probs = ev.probs; pos = L.pos;
-      hit = animating ? null : ev.outcome;
+    // the last ball of this innings (if any), drawn where it ended; while animating the ball starts at the bat
+    const L = state.last && i.log.length && i.log[i.log.length - 1] === state.last.ev ? state.last : null;
+    let caption, card = '', below = '';
+    if (L && !state.preview) {
+      const ev = L.ev;
       caption = `<span>${esc(ev.bowler)} to ${esc(ev.batter)} · ${ev.over}.${ev.ball}</span><span>Ball: <b>${PLAN_NAME[L.bowlPlan]}</b> · Shot: <b>${MODE_NAME[L.batMode]}</b>${ev.freeHit ? ' · Free hit' : ''}</span>`;
-      if (!animating) flash = flashHTML(ev);
-      else flash = `<div class="flash"><div class="small">${ev.outcome === undefined ? '' : 'Rolling…'}</div></div>`;
+      if (!animating) card = `<div class="fres-card fade">${flashHTML(ev)}</div>`;
+      if (!animating && state.overSum && i.bowler === null) below = overSummaryHTML();
     } else if (i.bowler !== null) {
-      probs = E.ballProbabilities(m, state.bat, state.bowl).legal;
-      caption = `<span>Odds for this ball: <b>${PLAN_NAME[state.bowl]}</b> vs <b>${MODE_NAME[state.bat]}</b></span><span>${esc(team(i.bowl).players[i.bowler].name)} to ${esc(team(i.bat).players[i.striker].name)}</span>`;
-      flash = `<div class="flash"><div class="small">${autoPlans() ? 'The captains have set their plans. Press Bowl.' : 'Set both captains\' plans, then bowl.'}</div></div>`;
-    } else if (state.last) {
-      probs = state.last.ev.probs; pos = state.last.pos; hit = state.last.ev.outcome;
-      caption = `<span>End of over</span><span></span>`;
-      flash = state.overSum ? overSummaryHTML() : flashHTML(state.last.ev);
+      caption = `<span>${esc(team(i.bowl).players[i.bowler].name)} to ${esc(team(i.bat).players[i.striker].name)}</span><span>Ball: <b>${PLAN_NAME[state.bowl]}</b> · Shot: <b>${MODE_NAME[state.bat]}</b></span>`;
+      card = `<div class="fres-card quiet"><div class="small">${autoPlans() ? 'The captains have set their plans. Press Bowl.' : 'Set both captains\' plans, then bowl.'}</div></div>`;
     } else {
-      return `<div class="flash"><div class="small">Choose a bowler to start the over.</div></div>`;
+      caption = `<span>${i.log.length ? 'End of over' : ''}</span><span></span>`;
+      card = `<div class="fres-card quiet"><div class="small">Choose a bowler to start the over.</div></div>`;
     }
-    return `${barHTML(probs, pos, hit, animating)}<div class="bar-caption">${caption}</div>${flash}`;
+    return `<div class="fieldwrap" title="Tap to skip the animation">${fieldSVG(i, L && !state.preview ? L.ev : null, animating)}<div class="fres">${card}</div></div>
+      <div class="bar-caption">${caption}</div>${below}`;
+  }
+
+  // ---------- The field: where each ball went ----------
+  // Top-down ground in SVG units: batter at (0, 12), bowler up the pitch, rope at radius 108.
+  // A shot's direction (ev.dir, degrees clockwise from straight down the ground) comes from the engine.
+  const FIELDERS = [[0, -40], [-36, -62], [42, -64], [-80, -20], [84, -12], [-64, 50], [68, 54], [-20, 88], [26, 92]];
+  const FIELD_SPEED = { normal: 1, fast: 1.6, vfast: 2.6 };
+  const SHOT_DIST = { 0: 22, 1: 46, 2: 74, 3: 96, 4: 113, 6: 132 };
+  const outColor = ev => ev.type === 'wicket' ? 'var(--o-w)' : ev.type === 'wide' ? 'var(--muted)' : { 0: 'var(--o-dot)', 1: 'var(--o-1)', 2: 'var(--o-2)', 3: 'var(--o-3)', 4: 'var(--o-4)', 6: 'var(--o-6)' }[offBat(ev)] || 'var(--o-1)';
+  const offBat = ev => ev.type === 'noball' ? ev.runs - 1 : ev.type === 'runs' ? ev.runs : 0;
+  const polar = (dir, d) => { const a = dir * Math.PI / 180; return [Math.sin(a) * d, 12 - Math.cos(a) * d]; };
+  // what the picture shows for one ball: where it ends, how high it flies, who fields it
+  function shotPlan(ev) {
+    const r = offBat(ev);
+    if (ev.type === 'wide') return { end: [/leg side/i.test(ev.text || '') ? -20 : 20, 40], h: 0, fielder: -1, keeper: true };
+    if (ev.type === 'wicket') {
+      if (ev.how === 'bowled' || ev.how === 'lbw') return { end: [0, 14], h: 0, fielder: -1, stumps: true, short: true };
+      if (ev.how === 'caught behind' || ev.how === 'stumped') return { end: [0, 34], h: ev.how === 'stumped' ? 0 : 6, fielder: -1, keeper: true, stumps: ev.how === 'stumped' };
+      const end = polar(ev.dir || 0, ev.how === 'run out' ? 50 : 72);
+      const fi = nearestFielder(end);
+      return { end: ev.how === 'caught' ? FIELDERS[fi].slice() : end, h: ev.how === 'caught' ? 18 : 0, fielder: fi, stumps: ev.how === 'run out', catchIt: ev.how === 'caught' };
+    }
+    if (r === 0 && ev.dir >= 170 && ev.dir <= 190) return { end: [0, 34], h: 0, fielder: -1, keeper: true };   // left alone or beaten: to the keeper
+    const end = polar(ev.dir || 0, SHOT_DIST[r]);
+    return { end, h: r === 6 ? 34 : 0, fielder: r === 4 || r === 6 ? -1 : nearestFielder(end), r };
+  }
+  const nearestFielder = p => FIELDERS.map((f, i) => [Math.hypot(f[0] - p[0], f[1] - p[1]), i]).sort((a, b) => a[0] - b[0])[0][1];
+  function fieldSVG(I, ev, animating) {
+    const lines = I.log.filter(e => e.dir !== undefined && offBat(e) > 0).map(e => { const [x, y] = polar(e.dir, SHOT_DIST[offBat(e)]); return `<line class="fw" x1="0" y1="12" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" style="stroke:${outColor(e)}"/>`; }).join('');
+    const P = ev ? shotPlan(ev) : null;
+    const fpos = FIELDERS.map((f, i) => P && !animating && P.fielder === i ? [P.end[0] + (P.catchIt ? 0 : 4), P.end[1] + (P.catchIt ? 0 : 4)] : f);
+    const b = P && !animating ? P.end : [0, 12];
+    return `<svg class="field" viewBox="-125 -125 250 250" aria-label="The field: where the ball went">
+      <circle class="fd" r="118"/><circle class="fd2" r="58"/><circle class="rope" r="108"/><circle class="ring" r="58"/>
+      <rect class="pitch" x="-5" y="-18" width="10" height="36" rx="1.5"/>
+      <g>${lines}</g>
+      ${fpos.map((f, i) => `<circle class="fdr ${P && P.fielder === i ? 'go' : ''}" data-f="${i}" cx="${f[0].toFixed(1)}" cy="${f[1].toFixed(1)}" r="4.2"/>`).join('')}
+      <circle class="fdr keep ${P && P.keeper ? 'go' : ''}" cx="0" cy="34" r="3.8"/>
+      <rect class="stumps ${P && P.stumps && !animating ? 'down' : ''}" x="-3" y="13" width="6" height="2"/>
+      ${P && !animating && !P.short && !P.keeper ? `<line class="trail" x1="0" y1="12" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" style="stroke:${outColor(ev)}"/>` : ''}
+      <circle class="ball" cx="${b[0].toFixed(1)}" cy="${b[1].toFixed(1)}" r="3.2" ${ev ? '' : 'opacity="0"'}/>
+    </svg>`;
+  }
+  // the ball's flight, then the fielder's chase; a tap on the field skips to the end
+  function animateField(box, I0, ev) {
+    const svg = box.querySelector('svg.field');
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!svg || reduce) return Promise.resolve();
+    box.querySelector('.fieldwrap').onclick = () => { state.skipAnim = true; };
+    const P = shotPlan(ev), sp = FIELD_SPEED[state.fieldSpeed] || 1.6;
+    const ball = svg.querySelector('.ball'), r = offBat(ev);
+    ball.removeAttribute('opacity');
+    const NS = 'http://www.w3.org/2000/svg';
+    const trail = document.createElementNS(NS, 'line');
+    trail.setAttribute('class', 'trail'); trail.setAttribute('x1', 0); trail.setAttribute('y1', 12); trail.setAttribute('x2', 0); trail.setAttribute('y2', 12);
+    trail.style.stroke = outColor(ev);
+    if (!P.short && !P.keeper) svg.insertBefore(trail, ball);
+    const shadow = document.createElementNS(NS, 'ellipse'); shadow.setAttribute('class', 'shadow'); svg.insertBefore(shadow, ball);
+    const fe = P.fielder >= 0 ? svg.querySelector(`[data-f="${P.fielder}"]`) : null, fs = P.fielder >= 0 ? FIELDERS[P.fielder] : null;
+    const ms = (P.short ? 320 : P.keeper ? 360 : r === 6 ? 1100 : r === 4 ? 850 : r === 0 && ev.type !== 'wicket' ? 480 : 760) / sp;
+    return new Promise(done => {
+      const t0 = performance.now();
+      const step = now => {
+        if (!svg.isConnected) return done();
+        const t = state.skipAnim ? 1 : Math.min(1, (now - t0) / ms);
+        const e = 1 - Math.pow(1 - t, 2.4);
+        const x = P.end[0] * e, y = 12 + (P.end[1] - 12) * e, h = P.h * Math.sin(Math.PI * t);
+        ball.setAttribute('cx', x); ball.setAttribute('cy', y - h); ball.setAttribute('r', 3.2 + h * 0.09);
+        shadow.setAttribute('cx', x); shadow.setAttribute('cy', y + 1); shadow.setAttribute('rx', h ? 3 : 0); shadow.setAttribute('ry', h ? 1.6 : 0);
+        trail.setAttribute('x2', x); trail.setAttribute('y2', y);
+        if (fe && t > 0.35) { const u = (t - 0.35) / 0.65 * 0.8, tx = P.end[0] + (P.catchIt ? 0 : 4), ty = P.end[1] + (P.catchIt ? 0 : 4);
+          fe.setAttribute('cx', fs[0] + (tx - fs[0]) * u); fe.setAttribute('cy', fs[1] + (ty - fs[1]) * u); }
+        if (t >= 1) return done();
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
   }
 
   function flashHTML(ev) {
@@ -579,6 +648,7 @@
     </div>`;
   }
 
+  const speedOptions = () => [['normal', 'Normal'], ['fast', 'Fast'], ['vfast', 'Very fast']].map(([k, l]) => `<option value="${k}" ${state.fieldSpeed === k ? 'selected' : ''}>${l}</option>`).join('');
   function actionsHTML() {
     const i = inn();
     const auto = autoPlans() && i.bowler !== null
@@ -591,7 +661,8 @@
         <button class="secondary" id="btn-auto-over" data-act="auto-over" title="The computer plays the rest of this over">Auto over</button>
         <button class="secondary" id="btn-auto-inn" data-act="auto-inn" title="Simulate to the end of the innings">Sim innings</button>
       </div>
-      <label class="toggle"><input type="checkbox" id="quick" class="js-quick" ${state.quick ? 'checked' : ''}> Quick mode (skip the roll animation)</label>
+      <label class="toggle"><input type="checkbox" id="quick" class="js-quick" ${state.quick ? 'checked' : ''}> Quick mode (skip the animation)</label>
+      <label class="toggle speed-pick">Animation speed <select class="js-speed">${speedOptions()}</select></label>
     </div>`;
   }
 
@@ -866,7 +937,7 @@
       <h2>How you play</h2>
       <p>You captain both teams. Before each ball, pick the <b>bowling plan</b> for the fielding side and the <b>shot</b> for the batting side, then press Bowl. At the start of every over you pick who bowls. Pass the phone between two people, or play both sides yourself.</p>
       <h2>Why not a plain 1–6 die?</h2>
-      <p>If a 5 means out, a batter survives only ~6 balls on average. In real T20 cricket a wicket falls roughly every 18–20 balls. So each ball is resolved from a <b>weighted table</b>. The delivery bar shows the odds, and the needle shows where the roll landed.</p>
+      <p>If a 5 means out, a batter survives only ~6 balls on average. In real T20 cricket a wicket falls roughly every 18–20 balls. So each ball is resolved from a <b>weighted table</b>. The field shows where the ball went, and the plan buttons show the chance of a wicket and of a boundary.</p>
       <h2>Base odds per legal ball (by shot)</h2>
       <table class="card"><thead><tr><th>Outcome</th><th>Defend</th><th>Normal</th><th>Attack</th></tr></thead><tbody>${rows}</tbody></table>
       <h2>What shifts the odds</h2>

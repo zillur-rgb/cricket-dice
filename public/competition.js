@@ -1601,6 +1601,7 @@
         batting: I.batters.filter(b => b.batted).map(b => ({
           pid: bt.players[b.idx].pid, r: b.runs, b: b.balls, f4: b.fours, s6: b.sixes, out: !!b.out, how: b.out ? b.out.text : (b.retired && !b.returned ? 'retired not out' : 'not out'),
           ...(b.b30 ? { b30: b.b30 } : {}), ...(b.b50 ? { b50: b.b50 } : {}),
+          ...(b.ww && b.ww.length ? { ww: b.ww } : {}),   // scoring shots: runs * 1000 + direction in degrees
         })),
         dnb: I.batters.filter(b => !b.batted).map(b => bt.players[b.idx].pid),
         bowling: Object.entries(I.bowlers).sort((a, b) => a[1].order - b[1].order).map(([idx, s]) => ({

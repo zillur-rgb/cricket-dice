@@ -57,6 +57,22 @@
     for (const [k, w] of entries) { r -= w; if (r < 0) return k; }
     return entries[entries.length - 1][0];
   }
+  // Where a shot went, in degrees clockwise from straight down the ground (0) for the field view
+  // and wagon wheels. Uses Math.random, so seeded games give the same results as before.
+  // The commentary line picks the area where it names one (right-hander: off side is clockwise).
+  const SHOT_AREAS = [[/beaten|left alone/i, 178, 182], [/back to the bowler|blocked/i, -12, 12], [/edged|third man/i, 125, 155],
+    [/reverse/i, 100, 135], [/behind square/i, -130, -100], [/pads/i, -110, -70], [/deep square/i, -100, -80], [/midwicket/i, -72, -45],
+    [/long-on/i, -25, -5], [/mid-on/i, -35, -15], [/mid-off/i, 12, 32], [/cover/i, 45, 80], [/driven/i, 20, 70]];
+  function shotDir(r, text) {
+    const R = Math.random, w = (a, b) => (a + R() * (b - a) + 360) % 360;
+    const area = text && SHOT_AREAS.find(([re]) => re.test(text));
+    if (area) return Math.round(w(area[1], area[2]));
+    if (r === 0) return Math.round(w(-75, 75));
+    if (r === 6) return Math.round(R() < 0.75 ? w(-100, 60) : w(60, 140));   // mostly straight and leg side
+    if (r === 4) return Math.round(R() < 0.8 ? w(-120, 120) : w(120, 240));   // a few behind square
+    return Math.round(R() < 0.88 ? w(-140, 140) : w(140, 220));
+  }
+  const addShot = (st, r, dir) => { if (r > 0) (st.ww || (st.ww = [])).push(r * 1000 + dir); };
   function pickOne(arr) { return arr[Math.floor(rand() * arr.length)]; }
 
   // ---------- Teams ----------
@@ -439,6 +455,7 @@
       matchup(inn, inn.striker, inn.bowler).r += r;
       if (r % 2 === 1) swapStrike(inn);
       inn.freeHit = true;
+      ev.dir = shotDir(r); addShot(st, r, ev.dir);
       ev.type = 'noball'; ev.runs = 1 + r; ev.text = pickOne(LINES.NB) + (r ? ` And ${r} off the bat!` : '');
       milestone(st, ev, strikerName);
       tokens.push(r ? `nb+${r}` : 'nb');
@@ -468,6 +485,7 @@
       inn.wkts += 1;
       inn.fow.push({ wkt: inn.wkts, runs: inn.runs, over: oversStr(inn.balls), batter: strikerName });
       ev.type = 'wicket'; ev.runs = 0; ev.how = how;
+      if (how === 'caught' || how === 'run out') ev.dir = shotDir(how === 'caught' ? 4 : 1);
       ev.text = `OUT! ${strikerName} ${st.out.text}. ${st.runs} (${st.balls})`;
       if (ev.hatTrick) ev.text += ` HAT-TRICK for ${bowlerP.name}!`;
       tokens.push('W');
@@ -490,6 +508,7 @@
       if (r === 4) { st.fours++; bw.fours++; }
       if (r === 6) { st.sixes++; bw.sixes++; }
       ev.type = 'runs'; ev.runs = r; ev.text = pickOne(LINES[out]);
+      ev.dir = shotDir(r, ev.text); addShot(st, r, ev.dir);
       milestone(st, ev, strikerName);
       tokens.push(r === 0 ? '•' : String(r));
       if (r % 2 === 1) swapStrike(inn);

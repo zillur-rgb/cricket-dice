@@ -569,9 +569,11 @@ table.standings tr.up td:first-child { color: var(--teal); font-weight: 700; }
 .this-over.sm { min-height: 0; gap: 4px; margin-top: 2px; }
 .tok.sm { min-width: 24px; height: 24px; font-size: 11px; padding: 0 4px; border-radius: 12px; }
 @media (max-width: 860px) {
-  .o-live { display: block; order: 2; }
-  .o-2 { order: 4; }
-  .o-4 { order: 3; }
+  .o-live { display: block; order: 3; }
+  .o-2 { order: 2; }            /* the field right under the score, so it and Bowl both fit on a phone screen */
+  .o-4 { order: 4; }
+  .delivery { padding: 10px; }
+  .delivery .bar-caption { display: none; }
   .o-3, .o-5 { display: none; }
 }
 .ml-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); margin-top: -3px; text-align: right; }
@@ -982,3 +984,36 @@ body.no-scroll { overflow: hidden; }
 .sc-bar.wkts { background: var(--teal); }
 .sc-v { text-align: right; font-family: var(--mono); }
 .l5-rec { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+/* Play screen: the field shows where each ball went */
+.fieldwrap { position: relative; max-width: 400px; margin: 0 auto 6px; cursor: pointer; }
+svg.field { display: block; width: 100%; height: auto; }
+svg.field .fd { fill: #1f5134; }
+svg.field .fd2 { fill: #24603d; }
+svg.field .rope { fill: none; stroke: var(--cream); stroke-width: 1.6; stroke-dasharray: 3 3; opacity: .85; }
+svg.field .ring { fill: none; stroke: var(--cream); stroke-width: .8; stroke-dasharray: 2 4; opacity: .35; }
+svg.field .pitch { fill: #c9b48a; }
+svg.field .fw { stroke-width: 1.6; opacity: .4; stroke-linecap: round; }
+svg.field .fdr { fill: #e8efe9; stroke: var(--bg); stroke-width: 1; }
+svg.field .fdr.keep { fill: #cfd9d2; }
+svg.field .fdr.go { fill: var(--accent); }
+svg.field .stumps { fill: var(--cream); }
+svg.field .stumps.down { fill: var(--o-w); }
+svg.field .trail { stroke-width: 2; stroke-linecap: round; opacity: .9; }
+svg.field .ball { fill: #fff; stroke: #b8262a; stroke-width: 1.2; }
+svg.field .shadow { fill: rgba(0,0,0,.35); }
+.fres { position: absolute; left: 0; right: 0; top: 18%; display: grid; justify-items: center; pointer-events: none; text-align: center; padding: 0 8px; }
+.fres-card { background: rgba(12,26,20,.78); border-radius: 14px; padding: 8px 14px 10px; max-width: 92%; }
+.fres-card .flash { min-height: 0; margin: 0; }
+.fres-card .flash .small { color: #d6e2da; font-size: 13px; }
+.fres-card.quiet { padding: 8px 14px; }
+.fres-card.quiet .small { color: #d6e2da; font-size: 14px; }
+.fres-card.fade { animation: fres-out .45s ease 1.2s forwards; }
+@keyframes fres-out { to { opacity: 0; transform: translateY(-6px); } }
+.speed-pick select { margin-left: 6px; background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .fres-card.fade { animation: none; } }
+@media (max-width: 860px) { .fieldwrap { max-width: max(220px, min(340px, calc(100svh - 440px))); margin-bottom: 0; } }
+.fres-card .flash .big { font-size: clamp(24px, 7.5vw, 36px); }
+@media (max-width: 860px) { .fres { top: 14%; } .fres-card { padding: 6px 10px 8px; } .fres-card .flash .small { font-size: 12px; } }
+.ml-speed { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.ml-speed select { background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; font: inherit; font-size: 13px; min-height: 32px; }
