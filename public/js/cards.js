@@ -4,7 +4,7 @@
 'use strict';
 // ======================= SCORECARD (saved match) =======================
 function openMatchCard(id, opts) {
-  const m = state.db.matches.find(x => x.id === id);
+  const m = state.db.matches.find(x => x.id === id) || C.findTestCard(state.db, id);
   if (!m) return;
   const back = opts && opts.back ? opts.back : null;
   const pm = pmap(), kind = m.comp;
@@ -537,7 +537,7 @@ function openTeam(kind, id) {
 }
 // Team card sections fold open and shut; the ones you opened stay open for the next card
 function acc(key, title, hint, body) {
-  if (!state.tmOpen) state.tmOpen = new Set(['honours']);
+  if (!state.tmOpen) state.tmOpen = new Set(['honours', 'pc-oneday']);
   return `<details class="tm-acc" data-acc="${key}" ${state.tmOpen.has(key) ? 'open' : ''}><summary><span class="tm-acc-t">${title}</span><span class="tm-acc-hint">${hint || ''}</span></summary><div class="tm-acc-body">${body}</div></details>`;
 }
 function honoursHint(h) {
@@ -613,6 +613,8 @@ function openPlayer(pid, opts) {
   const formLine = fm.bat || fm.bowl
     ? `<div class="form-line">${formIcon(fm) || '•'} Form (last 5 matches): batting <b>${sgn(fm.bat)}</b> · bowling <b>${sgn(fm.bowl)}</b> <span class="muted">→ plays as BAT ${p.bat + fm.bat} · BOWL ${p.bowl + fm.bowl}</span></div>`
     : '<div class="form-line muted">Form: steady (no bonus or penalty)</div>';
+  const rc = C.lastRatingChange(db, pid);
+  const rateLine = rc ? `<div class="form-line muted">Rating change after Seasons ${Math.max(1, rc.season - 3)}–${rc.season}: BAT <b class="${rc.bat > 0 ? 'up' : rc.bat < 0 ? 'down' : ''}">${sgn(rc.bat)}</b> · BOWL <b class="${rc.bowl > 0 ? 'up' : rc.bowl < 0 ? 'down' : ''}">${sgn(rc.bowl)}</b></div>` : '';
   // Städteliga rows once the club era started; the old Länderliga only if the player has matches in it
   const showLiga = C.clubEra(state.db) && inSeason('liga');
   const hasOld = !C.clubEra(state.db) || (season && season.key === 'early');       // in the club era the old Länderliga isn't shown on the player card
@@ -621,6 +623,7 @@ function openPlayer(pid, opts) {
   modalCard.innerHTML = `<div class="cc-kicker">${roleName} · ${p.type === 'pace' ? 'Pace' : 'Spin'} · BAT ${p.bat} · BOWL ${p.bowl}</div>
     <div class="name-row"><h2 style="margin:4px 0">${esc(p.name)}${formIcon(fm)}</h2><button class="link-btn" id="btn-rename">✏️ Rename</button></div>
     ${formLine}
+    ${rateLine}
     ${(() => { const aw = C.playerAwards(db)[pid]; return aw && aw.length ? `<div class="badges">${aw.slice().reverse().map(a => `<span class="badge" title="${esc(a.label)} · Season ${a.season}">${a.icon} ${esc(a.label)} · S${a.season}</span>`).join('')}</div>` : ''; })()}
     <form id="rename-form" class="rename-form" hidden>
       <label for="rename-in" class="muted" style="font-size:13px">New name${state.store === 'cloud' && state.profile ? ` (only in ${esc(state.profile.name)}'s game)` : ''}</label>
@@ -630,6 +633,7 @@ function openPlayer(pid, opts) {
     <p class="muted" style="margin:0 0 12px;font-size:14px">${C.clubEra(state.db) ? `Club: <b>${esc(tname('cup', p.city))}</b>${hasOld ? ` · Länderliga (old): ${p.state ? esc(tname('league', p.state)) : '–'}` : ''}` : `Städtepokal: ${esc(tname('cup', p.city))} · Länderliga: ${p.state ? esc(tname('league', p.state)) : 'not in a state squad'}`}<br>
       Player of the match: <b>${(db.stats[pid] || st0).all ? (db.stats[pid] || st0).all.motm : 0}</b> · Player of the series: <b>${(db.stats[pid] || st0).all ? (db.stats[pid] || st0).all.pos : 0}</b>${seriesTitles(pid)}${C.clubEra(db) ? ` · Team of the Round: <b>${totrN}</b>` : ''}</p>
     ${teamHistoryHTML(pid)}
+    ${acc('pc-oneday', 'One-day', 'Städteliga + Städtepokal', `
     <div class="ps-season"><select id="ps-season" aria-label="Season"><option value="all">All seasons</option>${seasons.map(x => `<option value="${x.key}" ${season && x.key === season.key ? 'selected' : ''}>${esc(x.label)}${x.current ? ' (now)' : ''}</option>`).join('')}</select>
       ${season ? `<span class="muted">${esc(season.parts)}</span>` : ''}</div>
     <h3>Batting</h3>
@@ -637,12 +641,14 @@ function openPlayer(pid, opts) {
       ${row(season ? season.label : 'Career', st.all, 'all')}${showLiga ? row('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? row('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? row(oldLbl, st.league, 'league') : ''}</tbody></table></div>
     <h3 style="margin-top:14px">Bowling</h3>
     <div class="table-scroll"><table class="card"><thead><tr><th></th><th>Ov</th><th>M</th><th>R</th><th>W</th><th>Best</th><th>Avg</th><th>Econ</th><th>Dots</th></tr></thead><tbody>
-      ${brow(season ? season.label : 'Career', st.all, 'all')}${showLiga ? brow('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? brow('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? brow(oldLbl, st.league, 'league') : ''}</tbody></table></div>
+      ${brow(season ? season.label : 'Career', st.all, 'all')}${showLiga ? brow('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? brow('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? brow(oldLbl, st.league, 'league') : ''}</tbody></table></div>`)}
+    ${acc('pc-test', 'Test', 'Testliga', testStatsHTML(pid))}
     ${season ? '' : seasonChartHTML(db, pid, seasons)}
     <h3 style="margin-top:14px">Recent matches</h3>
     <div class="ps-recents">${showLiga ? recentHTML('liga', 'Städteliga') : ''}${inSeason('cup') ? recentHTML('cup', 'Städtepokal') : ''}${hasOld && inSeason('league') ? recentHTML('league', oldLbl) : ''}</div>
     <div style="margin-top:14px"><button class="primary" id="btn-close-modal">${state.modalBack ? '← Back' : 'Close'}</button></div>`;
   modal.hidden = false;
+  modalCard.querySelectorAll('details[data-acc]').forEach(d => d.ontoggle = () => { if (d.open) state.tmOpen.add(d.dataset.acc); else state.tmOpen.delete(d.dataset.acc); });
   document.getElementById('btn-close-modal').onclick = () => { if (state.modalBack) { const back = state.modalBack; state.modalBack = null; back(); } else modal.hidden = true; };
   const back = state.modalBack;
   modalCard.querySelectorAll('[data-match]').forEach(b => b.onclick = () => { state.modalBack = null; openMatchCard(b.dataset.match, { back: () => openPlayer(pid, { ...(opts || {}), back }) }); });

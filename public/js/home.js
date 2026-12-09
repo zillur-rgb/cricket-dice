@@ -189,10 +189,14 @@ function compCardHTML(kind) {
   const blurb = kind === 'league'
     ? `16 German states in two divisions · 7 players each · ${cfg.overs} overs · last man stands · 2 up, 2 down every season`
     : kind === 'liga'
-      ? (comp && comp.divisions && comp.divisions[1].length === 6
+      ? (comp && comp.divisions && comp.divisions[1].length === 8
+        ? `24 city clubs in three divisions of 8 · 5 players each · 8 overs · 2 up, 2 down every season`
+        : comp && comp.divisions && comp.divisions[1].length === 6
         ? `18 city clubs in three divisions of 6 · the same squads as the Städtepokal · ${cfg.overs} overs · 2 up, 2 down every season`
         : `21 city clubs in three divisions of 7 · the same squads as the Städtepokal · ${cfg.overs} overs · 2 up, 2 down every season`)
-      : comp && comp.format === 'v2'
+      : comp && comp.format === 'v4'
+        ? `24 city clubs · 5 players each · 8 overs · 6 groups of 4, then Round of 16, quarterfinals, semifinals and final`
+        : comp && comp.format === 'v2'
         ? `20 city clubs · 6 players each · ${cfg.overs} overs · 5 groups of 4, a second round of 2 groups, then semifinals`
         : `21 city clubs · 6 players each · ${cfg.overs} overs · 7 groups of 3, then Round of 16, quarterfinals, semifinals and final`;
   let status = kind === 'liga' && !comp ? '<span class="muted">Starts with the next season</span>' : '<span class="muted">No season played yet</span>';
@@ -549,6 +553,7 @@ function seasonBannerHTML() {
       <b>${switching ? 'The Länderliga and the Städtepokal are finished.' : 'The Städteliga and the Städtepokal are finished.'}</b>
       <div class="muted" style="font-size:14px">${switching
         ? 'From next season the 20 city clubs play both competitions with one squad: 18 of them in the new Städteliga (three divisions of 6), all 20 in the Städtepokal. The draft sets the squads first.'
+        : changeoverNext === 'to8' ? 'Wiesbaden, Jena and Braunschweig join: from next season there are 24 clubs of 5 players. The Städteliga has three divisions of 8, the Städtepokal 6 groups of 4 and then a Round of 16, both with 8 overs and all 5 players bowling. The draft sets the squads: each club keeps 2, the new clubs pick first, the rest are drafted. 6 players are left over as reserves.'
         : changeoverNext ? 'Dresden joins as the 21st club. From next season every club plays both competitions: the Städteliga in three divisions of 7 and the Städtepokal in 7 groups of 3, then a Round of 16. The draft sets the squads: each club keeps 2, the rest are drafted.' : 'The draft sets next season\'s squads for both competitions: each club keeps 2, the rest are drafted.'}</div></div>
       <div class="btn-row">${!switching && db.clubs && C.seasonCeremony(db, db.clubs.seasons)
         ? (ceremonySeen(db.clubs.seasons) ? '<button class="secondary" id="btn-ceremony">🏆 Watch the ceremony again</button><button class="primary" id="btn-season-draft">Open the draft</button>'

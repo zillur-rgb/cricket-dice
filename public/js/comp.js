@@ -14,7 +14,11 @@ function renderComp(kind) {
       ? `<div class="panel season-banner" style="margin-top:16px"><div><b>Starts with the next season.</b><div class="muted" style="font-size:14px">${C.seasonDone(db) ? 'Everything is finished: open the draft to start the next season.' : 'When the current season is finished, the draft sets the squads and the Städteliga starts together with the Städtepokal.'}</div></div>${C.seasonDone(db) ? '<button class="primary" id="btn-open-draft">Open the draft</button>' : ''}</div>`
       : `<div style="margin-top:16px"><button class="primary" id="btn-new-season">Start season 1${C.clubEra(db) ? ' (Städteliga + Städtepokal)' : ''}</button></div>`;
     app.innerHTML = `<section>
-      <div class="setup-hero"><h1>${cfg.name}</h1><p>${kind === 'liga'
+      <div class="setup-hero"><h1>${cfg.name}</h1><p>${kind === 'liga' && C.big24(db)
+        ? `All 24 city clubs, 5 players each, with the same squads they use in the Städtepokal, in three divisions of 8: the 1. Liga, 2. Liga and 3. Liga. Every club plays its own division once (7 matches), 8 overs a side. All 5 bowl: the two openers one over each, the other three two overs each (the 2nd over is bowled tired, −35 bowling). The top of each table is champion (most points, then net run rate). The bottom 2 of the 1. and 2. Liga go down, the top 2 of the 2. and 3. Liga go up.`
+        : kind === 'cup' && C.big24(db)
+        ? `24 city clubs, 5 players each, 8-over matches. All 5 bowl: the two openers one over each, the other three two overs each (the 2nd over is bowled tired, −35 bowling). A batter retires not out after 16 balls. Last man stands: when everyone else is out, the last batter bats on alone. 6 groups of 4; the top 2 of each group and the 4 best third-placed clubs reach the Round of 16, then quarterfinals, semifinals and the final.`
+        : kind === 'liga'
         ? `All 21 city clubs, with the same squads they use in the Städtepokal, in three divisions of 7: the 1. Liga, 2. Liga and 3. Liga. Every club plays its own division once (6 matches, one club rests each round), ${cfg.overs} overs a side. No semifinals or finals: the top of each table is champion (most points, then net run rate). The 1. Liga winner is the Städteliga champion. The bottom 2 of the 1. and 2. Liga go down, the top 2 of the 2. and 3. Liga go up.`
         : kind === 'league'
         ? `All 16 German states, 7 players each, ${cfg.overs}-over matches, in two divisions of 8: the 1. Liga and the 2. Liga. Every team plays its own division once (7 matches). The top 4 of each division play semifinals and a final: the 1. Liga final crowns the Länderliga champion, the 2. Liga final the 2. Liga champion. The bottom 2 of the 1. Liga go down and the top 2 of the 2. Liga go up. The 1. Liga's 6th plays the 2. Liga's 3rd in a play-off, and the winner plays in the 1. Liga next season. Last man stands: when everyone else is out, the last batter bats on alone.`
@@ -236,7 +240,7 @@ function draftParts(kind, plan, stage) {
   const keptShown = Math.min(stage, keep), roundShown = Math.max(0, stage - keep);
   const nextLabel = stage < keep ? `${stage + 1}${stage === 0 ? 'st' : 'nd'} keepers` : `Round ${roundShown + 1} of ${rounds}`;
   const status = done
-    ? `<div class="dr-pick-no">Draft complete · ${keep * plan.teams.length} kept + ${picks.length} picks</div><div class="muted">Every squad is full. Draft ratings are gone again: from now on matches use the normal ratings.</div>`
+    ? `<div class="dr-pick-no">Draft complete · ${plan.teams.reduce((n, t) => n + t.kept.length, 0)} kept + ${picks.length} picks</div><div class="muted">Every squad is full. Draft ratings are gone again: from now on matches use the normal ratings.</div>`
     : stage === 0 ? `<div class="dr-pick-no">Ready</div><div class="dr-clock">First: each club shows the 1st player it keeps</div>`
     : `<div class="dr-pick-no">${stage <= keep ? `${stage === 1 ? '1st' : '2nd'} keepers shown` : `Round ${roundShown} of ${rounds} done`}</div><div class="dr-clock">Next: ${nextLabel}</div>`;
   const sub = (pid, extra) => { const p = pm[pid], d = I[pid]; return `<span class="dr-sub">${d ? `draft ${d.draft} (overall ${d.rating}) · ` : ''}bat ${p.bat} · bowl ${p.bowl}${extra || ''}</span><span class="dr-sub dr-perf">${d ? draftLine(d) : ''}</span>`; };
@@ -274,7 +278,7 @@ function draftParts(kind, plan, stage) {
     const p = pm[pid], d = I[pid];
     return `<li><span class="dr-pl"><button class="plink" data-player="${pid}">${esc(p.name)}</button>${d ? draftForm(d.delta) : ''}<span class="dr-sub">${d && d.role === 'bat' ? 'batter' : 'bowler'} · bat ${p.bat} · bowl ${p.bowl}</span><span class="dr-sub dr-perf">${draftLine(d)}</span></span>${d ? draftNum(d) : ''}</li>`;
   }).join('');
-  const size = C.COMPS[kind].squad;
+  const size = Math.max(...plan.teams.map(t => t.kept.length + t.signed.length));
   const squads = plan.teams.map(t => {
     const got = shownPicks.filter(x => x.team === t.id), kept = t.kept.slice(0, keptShown);
     const row = (pid, tag) => `<li><button class="plink" data-player="${pid}">${esc(pm[pid].name)}</button><span class="rt">${tag}</span></li>`;
@@ -500,7 +504,7 @@ function stakeNote(comp, scope, r, id) {
   const t = r.teams[id], kind = comp.kind, Z = zoneWord(scope, comp);
   if (t.status === 'in') return `✓ ${comp.tableOnly ? 'Champions' : scope.type === 'div' && scope.d >= 2 && kind !== 'liga' ? 'Promoted' : scope.type === 'div' ? 'In the semifinals' : 'Through'}`;
   if (t.status === 'out' && comp.tableOnly) return 'Can\'t win the title';
-  if (t.status === 'out') return comp.format === 'v3' && scope.type === 'group' ? 'Can\'t finish top 2 · can still go through as one of the 2 best third-placed clubs' : 'Out';
+  if (t.status === 'out') return (comp.format === 'v3' || comp.format === 'v4') && scope.type === 'group' ? `Can't finish top 2 · can still go through as one of the ${comp.format === 'v4' ? 4 : 2} best third-placed clubs` : 'Out';
   const nm = x => tname(kind, x);
   const opp = namesJoin(t.left.map(nm));
   const conds = list => namesJoin((list || []).map(q => `${nm(q.winner)} beat ${nm(q.loser)}`));          // "... if X beat Y"
@@ -584,12 +588,13 @@ function divisionHTML(comp, d) {
     const intro = came.length ? `<p class="muted note" style="margin-top:0">New in the ${d}. Liga this season: <b>${came.join(', ')}</b></p>`
       : comp.seededBy && d === 1 ? `<p class="muted note" style="margin-top:0">First Städteliga season: divisions set by ${comp.seededBy === 'cup' ? 'how far each club got in the last Städtepokal' : 'squad strength'}.</p>` : '';
     const ch = C.ligaChangeover(state.db, comp);
-    const down = ch ? (d === 1 ? 1 : 0) : (d < 3 ? 2 : 0);
-    const cls = (i, n) => [i < (comp.tableOnly ? 1 : 4) ? 'q' : '', d > 1 && i < 2 ? 'up' : '', down && i >= n - down ? 'rel' : ''].filter(Boolean).join(' ');
+    const down = ch === 'to8' ? 0 : ch ? (d === 1 ? 1 : 0) : (d < 3 ? 2 : 0);
+    const upN = ch === 'to8' && d === 2 ? 1 : 2;
+    const cls = (i, n) => [i < (comp.tableOnly ? 1 : 4) ? 'q' : '', d > 1 && i < upN ? 'up' : '', down && i >= n - down ? 'rel' : ''].filter(Boolean).join(' ');
     const note = (comp.tableOnly ? `<span class="zone q">Top of the table</span> wins the ${d === 1 ? 'Städteliga' : `${d}. Liga title`} (no semifinals or final).` : `<span class="zone q">Top 4</span> play the semifinals for the ${d}. Liga title.`)
-      + (d > 1 ? ` <span class="zone up">Top 2</span> go up to the ${d - 1}. Liga.` : '')
+      + (d > 1 ? (upN === 1 ? ` <span class="zone up">The winner</span> goes up to the ${d - 1}. Liga.` : ` <span class="zone up">Top 2</span> go up to the ${d - 1}. Liga.`) : '')
       + (down ? ` <span class="zone rel">${down === 1 ? 'Bottom club' : 'Bottom 2'}</span> ${down === 1 ? 'goes' : 'go'} down to the ${d + 1}. Liga.` : '')
-      + (ch ? ` <b>Changeover season:</b> from next season every division has 7 clubs (Dresden joins, and all 21 clubs play the Städteliga), so this time ${d === 1 ? 'only the bottom club goes down' : d === 2 ? 'nobody goes down' : 'the 3. Liga is joined by the 2 Städtepokal-only clubs and Dresden'}.` : '');
+      + (ch === 'to8' ? ` <b>Changeover season:</b> from next season there are 24 clubs and every division has 8 (Wiesbaden, Jena and Braunschweig join the 3. Liga), so this time nobody goes down${d === 2 ? ' and only the winner goes up' : ''}.` : ch ? ` <b>Changeover season:</b> from next season every division has 7 clubs (Dresden joins, and all 21 clubs play the Städteliga), so this time ${d === 1 ? 'only the bottom club goes down' : d === 2 ? 'nobody goes down' : 'the 3. Liga is joined by the 2 Städtepokal-only clubs and Dresden'}.` : '');
     return intro + standingsTable('liga', rows, 0, cls) + `<p class="muted note">${note} ${comp.tableOnly ? 'The title, promotion' : 'Promotion'} and relegation go by this table. Win 2 pts. Level on points: net run rate decides.</p>` + divLeadersHTML(comp, d);
   }
   const prev = comp.divisionsFrom ? state.db.competitions.find(c => c.kind === 'league' && c.season === comp.divisionsFrom) : null;
@@ -611,8 +616,8 @@ function divisionHTML(comp, d) {
 
 function groupsHTML(comp) {
   return `<div class="groups">${Object.keys(comp.groups).map(g => `<div><h3>Group ${g}</h3>${standingsTable('cup', C.groupTable(state.db, comp, g), 2)}${comp.stage === 'group' ? raceHTML(comp, { type: 'group', g }) : ''}</div>`).join('')}</div>
-    ${comp.format === 'v3' ? thirdsHTML(comp) : ''}
-    <p class="muted note">${comp.format === 'v2' ? 'Top 2 in each group reach the second round.' : comp.format === 'v3' ? 'Top 2 in each group and the 2 best third-placed clubs reach the Round of 16.' : 'Top 2 in each group reach the Round of 16.'}</p>`;
+    ${comp.format === 'v3' || comp.format === 'v4' ? thirdsHTML(comp) : ''}
+    <p class="muted note">${comp.format === 'v2' ? 'Top 2 in each group reach the second round.' : comp.format === 'v4' ? 'Top 2 in each group and the 4 best third-placed clubs reach the Round of 16.' : comp.format === 'v3' ? 'Top 2 in each group and the 2 best third-placed clubs reach the Round of 16.' : 'Top 2 in each group reach the Round of 16.'}</p>`;
 }
 
 // Städtepokal (21 clubs): the third-placed clubs of all 7 groups; the best 2 reach the Round of 16
@@ -620,8 +625,8 @@ function thirdsHTML(comp) {
   const rows = C.thirdPlaced(state.db, comp);
   if (!rows.length) return '';
   return `<div class="thirds"><h3>Best third-placed clubs</h3>
-    ${standingsTable('cup', rows, 2)}
-    <p class="muted note" style="margin-top:4px">Groups: ${rows.map(r => r.group).join(' · ')}. The top 2 of this table go through${comp.stage === 'group' ? ' (as things stand)' : ''}.</p></div>`;
+    ${standingsTable('cup', rows, comp.format === 'v4' ? 4 : 2)}
+    <p class="muted note" style="margin-top:4px">Groups: ${rows.map(r => r.group).join(' · ')}. The top ${comp.format === 'v4' ? 4 : 2} of this table go through${comp.stage === 'group' ? ' (as things stand)' : ''}.</p></div>`;
 }
 
 function round2HTML(comp) {
@@ -680,6 +685,7 @@ function bracketHTML(comp) {
   }).join('');
   const intro = comp.kind === 'league' ? (comp.format === 'div' ? 'Semifinals: 1st v 4th and 2nd v 3rd of the 1. Liga.' : 'Semifinals: 1st v 4th and 2nd v 3rd after the league stage.')
     : comp.format === 'v2' ? 'Semifinals: winner of second-round Group X v runner-up of Group Y, and winner of Y v runner-up of X.'
+    : comp.format === 'v4' ? 'Round of 16: the 6 group winners, 6 runners-up and 4 best third-placed clubs, seeded 1–16 (winners first, then runners-up, then thirds; by points and net run rate). 1 v 16, 2 v 15 and so on; two clubs from the same group never meet in the Round of 16.'
     : comp.format === 'v3' ? 'Round of 16: the 7 group winners, 7 runners-up and 2 best third-placed clubs, seeded 1–16 (winners first, then runners-up, then thirds; by points and net run rate). 1 v 16, 2 v 15 and so on; two clubs from the same group don\'t meet in the Round of 16.'
     : 'Group winners play runners-up from the neighbouring group.';
   return `<p class="muted note" style="margin-top:0">${intro} A tied knockout is decided on boundary count.</p><div class="bracket">${cols}</div>`;

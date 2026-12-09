@@ -53,6 +53,7 @@ function renderPlay() {
       onOk: () => autoPlay(true),
     });
   });
+  if (isTest()) bindTestButtons();
   app.querySelectorAll('.js-quick').forEach(q => q.onchange = () => { state.quick = q.checked; app.querySelectorAll('.js-quick').forEach(x => { x.checked = q.checked; }); });
   bindPlayerLinks(app);
   const i = inn();
@@ -108,7 +109,7 @@ function mobileLiveHTML() {
       ${plans}
       <button class="primary bowl-btn" data-act="bowl">Bowl</button>
       <div class="ml-last">${last}</div>
-      <div class="ml-small"><button class="secondary" data-act="auto-over">Auto over</button><button class="secondary" data-act="auto-inn">Sim inns</button></div>
+      ${isTest() ? testButtonsHTML(true) : '<div class="ml-small"><button class="secondary" data-act="auto-over">Auto over</button><button class="secondary" data-act="auto-inn">Sim inns</button></div>'}
     </div>
     <div class="ml-right">
       <div class="ml-label">At the crease</div>
@@ -149,6 +150,7 @@ function overSummaryHTML() {
 }
 
 function scoreboardHTML() {
+  if (isTest()) return testScoreboardHTML();
   const m = state.match, i = inn(), t = team(i.bat), bt = team(i.bowl);
   const phase = E.phaseOf(m, i);
   const crr = E.runRate(i.runs, i.balls);
@@ -217,7 +219,8 @@ function deliveryInner(animating) {
   } else {
     return `<div class="flash"><div class="small">Choose a bowler to start the over.</div></div>`;
   }
-  return `${barHTML(probs, pos, hit, animating, state.fresh)}<div class="bar-caption">${caption}</div>${flash}`;
+  const pic = viewMode() === 'needle' ? barHTML(probs, pos, hit, animating, state.fresh) : viewHTML(state.preview ? null : state.last, animating);
+  return `${pic}<div class="bar-caption">${caption}</div>${flash}`;
 }
 
 // ---------- The needle ----------
@@ -253,7 +256,7 @@ function animateNeedle(box, ev, pos) {
       if (state.skipAnim) { needle.style.left = pos + '%'; return done(); }
       const [to, ms, ease] = legs[li], t = Math.min(1, (now - t0) / ms), v = from + (to - from) * ease(t);
       needle.style.left = v + '%';
-      segs.forEach((sg, j) => sg.classList.toggle('lit', !!cuts[j] && v >= cuts[j].from && v < cuts[j].to));
+      segs.forEach((sg, j) => { const on = !!cuts[j] && v >= cuts[j].from && v < cuts[j].to; if (on && !sg.classList.contains('lit')) sfx(520 + j * 60, 0.035, 0.07); sg.classList.toggle('lit', on); });
       if (t >= 1) { from = to; li++; t0 = now; if (li >= legs.length) return done(); }
       requestAnimationFrame(step);
     };
@@ -303,10 +306,10 @@ function actionsHTML() {
   return `<div class="panel controls actions">
     ${auto}
     <button class="primary bowl-btn" id="btn-bowl" data-act="bowl">Bowl <small class="key-hint">␣</small></button>
-    <div class="action-row two">
+    ${isTest() ? testButtonsHTML(false) : `<div class="action-row two">
       <button class="secondary" id="btn-auto-over" data-act="auto-over" title="The computer plays the rest of this over">Auto over</button>
       <button class="secondary" id="btn-auto-inn" data-act="auto-inn" title="Simulate to the end of the innings">Sim innings</button>
-    </div>
+    </div>`}
     <label class="toggle"><input type="checkbox" id="quick" class="js-quick" ${state.quick ? 'checked' : ''}> Quick mode (skip the animation)</label>
   </div>`;
 }
@@ -340,7 +343,7 @@ function bowlingRows(I, opts) {
     });
   return list.map(({ p, idx, s }) => {
     const balls = s ? s.balls : 0;
-    const left = Math.max(0, m.maxOversPerBowler - Math.floor(balls / 6));
+    const left = Math.max(0, E.capOf(m, p) - Math.floor(balls / 6));
     const isNow = !I.done && I.bowler === idx;
     const rested = !I.done && I.bowler === null && I.lastOverBowler === idx || (!I.done && I.bowler !== null && I.lastOverBowler === idx);
     let status = '';
@@ -427,7 +430,7 @@ function openBowlerPicker() {
   const overNo = Math.floor(i.balls / 6) + 1;
   const bt = team(i.bowl);
   modalCard.innerHTML = `${overSummaryHTML()}<h2>${teamDot(bt)} ${esc(bt.name)}: over ${overNo}</h2>
-    <p class="muted" style="margin:6px 0 0;font-size:14px">Who bowls? Max ${m.maxOversPerBowler} over${m.maxOversPerBowler > 1 ? 's' : ''} each, no one bowls two in a row. Pitch: ${esc(E.PITCHES[m.pitch].label)}.</p>
+    <p class="muted" style="margin:6px 0 0;font-size:14px">Who bowls? Max ${m.maxOversPerBowler} over${m.maxOversPerBowler > 1 ? 's' : ''} each${bt.players.some(p => p.maxOvers === 1) ? ' (openers 1)' : ''}, no one bowls two in a row. Pitch: ${esc(E.PITCHES[m.pitch].label)}.</p>
     <div class="bowler-list">${opts.map(b => {
       const s = i.bowlers[b.idx];
       const fig = s ? `${oversFig(s.balls)}-${s.maidens}-${s.runs}-${s.wkts} · econ ${(s.runs * 6 / s.balls).toFixed(1)}` : 'yet to bowl';
@@ -435,7 +438,7 @@ function openBowlerPicker() {
       return `<div class="bo-row"><button class="bowler-opt" data-b="${b.idx}">
         <span class="bn">${esc(b.name)}${formIcon(b.form)}${state.match.secondOverPenalty && b.overs >= 1 && !inn().superOver ? ` <span class="muted" style="font-weight:400">· 2nd over: skill ${Math.max(5, b.bowl - state.match.secondOverPenalty)}</span>` : ''}${b.idx === suggested ? ' <span class="muted" style="font-weight:400">· suggested</span>' : ''}</span>
         <span class="type-pill ${b.type || ''}">${b.type || 'part-time'}</span>
-        <span class="bm">Skill ${b.bowl} · ${fig} · ${m.maxOversPerBowler - b.overs} over${m.maxOversPerBowler - b.overs === 1 ? '' : 's'} left</span>
+        <span class="bm">Skill ${b.bowl} · ${fig} · ${E.capOf(m, b) - b.overs} over${E.capOf(m, b) - b.overs === 1 ? '' : 's'} left${b.maxOvers === 1 ? ' (opener)' : ''}</span>
       </button>${pid && pmap()[pid] ? `<button class="bo-stats" data-pstats="${pid}" aria-label="Stats of ${esc(b.name)}">Stats</button>` : ''}</div>`;
     }).join('')}</div>`;
   modal.hidden = false;
@@ -546,13 +549,13 @@ function renderResult() {
   app.innerHTML = `<section>
     <div class="result-hero">
       <div class="trophy">${tie ? '🤝' : '🏆'}</div>
-      <h1>${tie ? 'It\'s a tie!' : `${esc(w.name)} win!`}</h1>
-      <h2 class="muted">${esc(r.text)}</h2>
+      <h1>${m.test && r.draw ? 'Match drawn' : tie ? 'It\'s a tie!' : `${esc(w.name)} win!`}</h1>
+      <h2 class="muted">${esc(r.text)}</h2>${m.test && tie ? testResultExtra() : ''}
       ${awardsHTML()}
       ${state.ctx ? (() => { const f = fixtureById(state.ctx); const dbm = f && f.matchId ? state.db.matches.find(x => x.id === f.matchId) : null; return dbm ? `<div class="result-report">${reportHTML(dbm)}</div>` : ''; })() : ''}
       ${state.ctx ? `<p class="muted" style="margin:0">${esc(state.saveMsg)}</p>
       <div class="btn-row"><button class="primary" id="btn-back-comp">Back to ${esc(compById(state.ctx.compId).name)}</button></div>`
-      : `<div class="btn-row"><button class="primary" id="btn-again">Rematch</button><button class="secondary" id="btn-new">New setup</button></div>`}
+      : ''}
     </div>
     <div class="summary-grid">
       <div class="panel">${scorecardHTML(0)}</div>
@@ -562,11 +565,7 @@ function renderResult() {
   </section>`;
   bindPlayerLinks();
   if (state.ctx) {
-    document.getElementById('btn-back-comp').onclick = () => { const k = compById(state.ctx.compId).kind; state.match = null; state.ctx = null; openComp(k); };
+    document.getElementById('btn-back-comp').onclick = () => { const k = compById(state.ctx.compId).kind; state.match = null; state.ctx = null; if (k === 'test') { state.screen = 'test'; render(); } else openComp(k); };
     return;
   }
-  document.getElementById('btn-again').onclick = () => {
-    state.match = E.createMatch(state.setup); state.tossInfo = null; state.screen = 'toss'; render();
-  };
-  document.getElementById('btn-new').onclick = () => { state.screen = 'setup'; render(); };
 }

@@ -82,75 +82,14 @@ function render() {
   else if (state.screen === 'players') renderPlayers();
   else if (state.screen === 'history') renderHistory();
   else if (state.screen === 'transfers') renderTransfers();
-  else if (state.screen === 'setup') renderSetup();
   else if (state.screen === 'toss') renderToss();
   else if (state.screen === 'play') renderPlay();
   else if (state.screen === 'break') renderBreak();
   else if (state.screen === 'superover') renderSuperOverBreak();
   else if (state.screen === 'result') renderResult();
-}
-
-// ======================= SETUP =======================
-function teamCard(t, selectedId, disabledId, role) {
-  const bat = avg(t.players.slice(0, 7), p => p.bat);
-  const bowl = avg(t.players.filter(p => p.type), p => p.bowl);
-  return `<button class="team-card ${t.id === selectedId ? 'selected' : ''}" data-role="${role}" data-id="${t.id}" ${t.id === disabledId ? 'disabled' : ''}>
-    <span class="swatch" style="background:${t.color}"></span>
-    <span class="tname">${esc(t.name)}</span>
-    <span class="tstats">BAT ${bat} · BOWL ${bowl}</span>
-  </button>`;
-}
-
-function chipRow(name, options, value) {
-  return `<div class="chips">${options.map(o => `<button class="chip ${String(o.v) === String(value) ? 'selected' : ''}" data-set="${name}" data-v="${o.v}">${o.l}</button>`).join('')}</div>`;
-}
-
-function renderSetup() {
-  const s = state.setup;
-  app.innerHTML = `
-    <section class="setup">
-      <div class="setup-hero">
-        <h1>Friendly match</h1>
-        <p>A one-off match between two invented XIs. Nothing here is saved to your history. For the league and the Städtepokal, use the menu above.</p>
-      </div>
-      <div class="panel">
-        <div class="field-label">Team 1</div>
-        <div class="team-grid">${E.PRESET_TEAMS.map(t => teamCard(t, s.teamAId, s.teamBId, 'a')).join('')}</div>
-      </div>
-      <div class="panel">
-        <div class="field-label">Team 2</div>
-        <div class="team-grid">${E.PRESET_TEAMS.map(t => teamCard(t, s.teamBId, s.teamAId, 'b')).join('')}</div>
-      </div>
-      <div class="panel setup-row two">
-        <div>
-          <div class="field-label">Format</div>
-          ${chipRow('overs', [{ v: 5, l: '5 overs' }, { v: 10, l: '10 overs' }, { v: 20, l: 'T20' }], s.overs)}
-        </div>
-        <div>
-          <div class="field-label">Pitch</div>
-          ${chipRow('pitch', Object.entries(E.PITCHES).map(([k, v]) => ({ v: k, l: v.label })), s.pitch)}
-          <div class="pitch-note">${esc(E.PITCHES[s.pitch].note)}</div>
-        </div>
-      </div>
-      <div><button class="primary" id="btn-start">Go to the toss →</button></div>
-    </section>`;
-
-  app.querySelectorAll('.team-card').forEach(b => b.onclick = () => {
-    if (b.dataset.role === 'a') s.teamAId = b.dataset.id; else s.teamBId = b.dataset.id;
-    renderSetup();
-  });
-  app.querySelectorAll('[data-set]').forEach(b => b.onclick = () => {
-    const k = b.dataset.set;
-    s[k] = k === 'overs' ? Number(b.dataset.v) : b.dataset.v;
-    renderSetup();
-  });
-  document.getElementById('btn-start').onclick = () => {
-    state.ctx = null;
-    state.match = E.createMatch(s);
-    state.tossInfo = null;
-    state.screen = 'toss';
-    render();
-  };
+  else if (state.screen === 'settings') renderSettings();
+  else if (state.screen === 'test') renderTestliga();
+  else if (state.screen === 'testbreak') renderTestBreak();
 }
 
 // ======================= TOSS =======================
@@ -207,6 +146,7 @@ const liveKey = () => `cricket-dice-live:${state.store === 'cloud' && state.prof
 function saveLive() {
   try {
     const m = state.match;
+    if (m && m.test) return;        // a Test is saved with the profile instead (any device can continue it)
     if (m && m.innings.length && !m.result) localStorage.setItem(liveKey(), JSON.stringify({ ctx: state.ctx, match: m, savedAt: Date.now() }));
     else localStorage.removeItem(liveKey());
   } catch (_) { /* storage unavailable: nothing to keep */ }
@@ -214,7 +154,7 @@ function saveLive() {
 function restoreLive() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(liveKey()) || 'null'); } catch (_) { saved = null; }
-  if (!saved || !saved.match || saved.match.result) return;
+  if (!saved || !saved.match || saved.match.result || !saved.ctx) return;      // friendlies are gone: an old one isn't restored
   if (saved.ctx) {
     const comp = state.db.competitions.find(c => c.id === saved.ctx.compId);
     const f = comp && comp.fixtures.find(x => x.id === saved.ctx.fixtureId);
@@ -222,6 +162,9 @@ function restoreLive() {
     saved.ctx.recorded = false;
   }
   state.match = saved.match; state.ctx = saved.ctx || null;
+  // names may have changed since the match was saved
+  const names = Object.fromEntries(state.db.players.map(p => [p.id, p.name]));
+  for (const t of state.match.teams || []) for (const pl of t.players || []) if (names[pl.pid]) pl.name = names[pl.pid];
   state.bat = 'normal'; state.bowl = 'normal'; state.last = null; state.preview = true; state.autoKey = null;
 }
 function resumeLive() {
@@ -243,6 +186,13 @@ function beginInnings(battingIdx) {
 function advance() {
   const m = state.match, i = inn();
   saveLive();
+  if (m.test) {
+    if (i.done || m.result) { afterTestInnings(); return; }
+    render();
+    if (state.stumpsDue) { const d = state.stumpsDue; state.stumpsDue = null; showStumps(d); return; }
+    if (E.needsBowler(m)) openBowlerPicker();
+    return;
+  }
   if (i.done) {
     state.screen = m.result ? 'result' : m.innings.length === 1 ? 'break' : 'superover';
     if (state.screen === 'result' && state.ctx && !state.ctx.recorded) {
@@ -283,20 +233,23 @@ function playBall() {
   state.last = { ev, pos: needlePos(ev), batMode, bowlPlan };
   if (ev.endOfOver && !inn().done) makeOverSummary(ev);
   state.preview = false;
+  if (viewMode() !== 'needle') prepareView(state.last);
 
-  if (state.quick) { advance(); ach.forEach(pushBanner); return; }
+  if (state.quick) { if (m.test) afterTestBall(ev); advance(); ach.forEach(pushBanner); return; }
 
   state.busy = true;
   const box = document.getElementById('delivery');
   box.innerHTML = deliveryInner(true);
   setButtonsDisabled(true);
   state.skipAnim = false;
-  animateNeedle(box, ev, state.last.pos).then(() => {
+  (viewMode() === 'needle' ? animateNeedle(box, ev, state.last.pos) : animateView(box, state.last)).then(() => {
     state.busy = false;
+    if (state.match.test) afterTestBall(ev);
     state.fresh = true;            // the result's stamp, pop, shake or burst plays once, right after the ball
     advance();
     state.fresh = false;
     if (ev.outcome === '6' || ev.outcome === 'W') { try { navigator.vibrate && navigator.vibrate(ev.outcome === 'W' ? [90, 50, 90] : [40, 40, 90]); } catch (_) { /* no vibration here */ } }
+    sfxResult(ev);
     ach.forEach(pushBanner);
   });
 }
@@ -317,11 +270,12 @@ function autoPlay(untilEndOfInnings) {
     state.overSum = null;
     const I0 = inn();
     const ev = E.bowlBall(m, batMode, bowlPlan);
+    if (m.test) afterTestBall(ev);
     achs.push(...ballBanners(ev, I0));
     last = { ev, pos: needlePos(ev), batMode, bowlPlan };
     if (!untilEndOfInnings && ev.endOfOver) { if (!inn().done) makeOverSummary(ev); break; }
   }
-  if (last) { state.last = last; state.preview = false; }
+  if (last) { if (viewMode() !== 'needle') prepareView(last); state.last = last; state.preview = false; }
   if (m.currentInnings === startInn) advance();
   achs.forEach(pushBanner);
 }
