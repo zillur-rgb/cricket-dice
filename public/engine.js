@@ -141,9 +141,11 @@
     return {
       overs,
       maxOversPerBowler: cfg.maxOversPerBowler || Math.max(1, Math.ceil(overs / 5)),
+      ...(cfg.test ? { test: { days: cfg.test.days, perDay: cfg.test.perDay, stumps: 0 } } : {}),
       maxBallsPerBatter: cfg.maxBallsPerBatter || null,   // batter retires (not out) after this many balls
       lastManStands: !!cfg.lastManStands,                 // the last batter may bat on alone
       secondOverPenalty: cfg.secondOverPenalty || 0,      // rating points a bowler loses in their 2nd+ over
+      wicketFactor: cfg.wicketFactor || null,             // × the chance of a wicket on every ball (null = normal)
       pitch: cfg.pitch || 'balanced',
       teams: [teamA, teamB],
       innings: [],
@@ -188,7 +190,84 @@
   function cpuTossDecision(match, winnerIdx) { return tossDecision(match, winnerIdx).choice; }
 
   // overs in this innings: 1 in a Super Over, otherwise the match length
-  function ovs(match, inn) { return inn && inn.superOver ? 1 : match.overs; }
+  function ovs(match, inn) {
+    if (inn && inn.superOver) return 1;
+    // a Test innings has no over limit of its own: it can last until the match runs out of overs
+    if (match.test) return Math.floor((testTotalBalls(match) - matchBalls(match) + (inn ? inn.balls : 0)) / 6);
+    return match.overs;
+  }
+
+  // ---------- Test matches (Testliga) ----------
+  // 5 days of match.test.perDay overs. Up to 4 innings; an innings ends all out, declared, or when
+  // the match runs out of overs (then it's a draw). Fewer boundaries, more dots, and the pitch wears.
+  const FOLLOW_ON = 60;           // a first-innings lead this big lets the side ask the others to bat again
+  const TEST = { six: 0.35, four: 0.75, dot: 1.35, wkt: 1.4, tiredAfter: 4, tiredPer: 5, tiredMax: 25 };
+  const matchBalls = m => m.innings.reduce((s, I) => s + (I.superOver ? 0 : I.balls), 0);
+  const testTotalBalls = m => m.test.days * m.test.perDay * 6;
+  function testDay(m) { return Math.min(m.test.days, Math.floor(matchBalls(m) / (m.test.perDay * 6)) + 1); }
+  function testInfo(m) {
+    if (!m.test) return null;
+    const b = matchBalls(m), per = m.test.perDay * 6, day = testDay(m);
+    const used = b >= testTotalBalls(m) ? per : b - (day - 1) * per;
+    const total = t => m.innings.filter(I => I.bat === t).reduce((s, I) => s + I.runs, 0);
+    return { day, days: m.test.days, ballsLeftToday: Math.max(0, per - used), ballsLeft: Math.max(0, testTotalBalls(m) - b), totals: [total(0), total(1)], followOn: FOLLOW_ON };
+  }
+  // overs this bowler has bowled today (a long spell tires: −5 per over after 4, max −25)
+  function testTired(match, teamIdx, idx) {
+    const sp = match.spells && match.spells[teamIdx + ':' + idx];
+    if (!sp || sp.day !== testDay(match)) return 0;
+    return Math.min(TEST.tiredMax, Math.max(0, sp.overs - TEST.tiredAfter) * TEST.tiredPer);
+  }
+  function followOnPossible(match) {
+    if (!match.test || match.innings.length !== 2 || match.result || match.followOn !== undefined) return false;
+    const [a, b] = match.innings;
+    return a.done && b.done && a.runs - b.runs >= FOLLOW_ON;
+  }
+  function setFollowOn(match, yes) { match.followOn = !!yes; }
+  // the captain of the side in front decides: enforce when well ahead and there's time to bowl them out
+  function cpuFollowOn(match) { const [a, b] = match.innings; return a.runs - b.runs >= FOLLOW_ON && testInfo(match).ballsLeft > 30 * 6; }
+  function canDeclare(match) {
+    if (!match.test || match.result) return false;
+    const inn = cur(match);
+    return !!inn && !inn.done && !inn.superOver && match.innings.length < 4 && inn.balls > 0;
+  }
+  function declare(match) {
+    if (!canDeclare(match)) return false;
+    const inn = cur(match);
+    inn.declared = true; inn.done = true; inn.bowler = null;
+    decideTest(match, false);
+    return true;
+  }
+  // computer captains: declare in the 3rd innings when the lead is safe enough for the time left
+  function cpuShouldDeclare(match) {
+    if (!canDeclare(match)) return false;
+    const inn = cur(match), n = match.innings.length, info = testInfo(match);
+    const oversLeft = info.ballsLeft / 6;
+    if (n === 3) {
+      const lead = info.totals[inn.bat] - info.totals[1 - inn.bat];
+      return lead > 0 && (lead >= 230 || (oversLeft <= 24 && lead >= oversLeft * 6 + 40) || (oversLeft <= 12 && lead >= 60));
+    }
+    if (n === 1) return inn.runs >= 320;
+    return false;
+  }
+  function decideTest(match, timeUp) {
+    const n = match.innings.length, inn = match.innings[n - 1], info = testInfo(match);
+    const T = match.teams, tot = info.totals;
+    const wk = I => maxWkts(match, I) - I.wkts;
+    if (n === 4 && inn.target !== null && inn.runs >= inn.target) {
+      const w = wk(inn);
+      match.result = { winner: inn.bat, text: `${T[inn.bat].name} won by ${w} wicket${w === 1 ? '' : 's'}` };
+    } else if (n === 4 && !timeUp && !inn.declared) {
+      const m = inn.target - 1 - inn.runs;
+      match.result = m === 0 ? { winner: null, tie: true, text: 'Match tied' } : { winner: 1 - inn.bat, text: `${T[1 - inn.bat].name} won by ${m} run${m === 1 ? '' : 's'}` };
+    } else if (n === 3 && !timeUp && tot[inn.bat] < tot[1 - inn.bat] && !inn.declared) {
+      const m = tot[1 - inn.bat] - tot[inn.bat];
+      match.result = { winner: 1 - inn.bat, innings: true, text: `${T[1 - inn.bat].name} won by an innings and ${m} run${m === 1 ? '' : 's'}` };
+    } else if (timeUp || matchBalls(match) >= testTotalBalls(match)) {
+      match.result = { winner: null, draw: true, text: 'Match drawn' };
+    }
+  }
+
 
   function startInnings(match, battingTeamIdx, opts) {
     const so = (opts && opts.superOver) || 0;
@@ -199,7 +278,11 @@
       : players.map((p, i) => i);
     const prev = match.innings[match.innings.length - 1];
     let target = null;
-    if (!so && match.innings.length === 1) target = match.innings[0].runs + 1;
+    if (!so && !match.test && match.innings.length === 1) target = match.innings[0].runs + 1;
+    if (!so && match.test && match.innings.length === 3) {
+      const tot = t => match.innings.filter(I => I.bat === t).reduce((s, I) => s + I.runs, 0);
+      target = tot(1 - battingTeamIdx) - tot(battingTeamIdx) + 1;
+    }
     if (so && prev && prev.superOver === so) target = prev.runs + 1;
     const inn = {
       superOver: so, order,
@@ -235,12 +318,12 @@
       .map((pl, i) => ({ ...pl, idx: i, overs: Math.floor(((inn.bowlers[i] || {}).balls || 0) / 6) }));
     // canBowl: openers in competition matches don't bowl
     const canBowl = b => b.type && !b.noBowl;
-    const regular = all.filter(b => canBowl(b) && b.idx !== inn.lastOverBowler && b.overs < match.maxOversPerBowler);
+    const regular = all.filter(b => canBowl(b) && b.idx !== inn.lastOverBowler && b.overs < capOf(match, b));
     // Only offer bowlers that still let the innings be finished without anyone
     // bowling two overs in a row or going over their limit
     const oversLeft = ovs(match, inn) - Math.floor(inn.balls / 6);
     const caps = {};
-    for (const b of all) if (canBowl(b)) caps[b.idx] = match.maxOversPerBowler - b.overs;
+    for (const b of all) if (canBowl(b)) caps[b.idx] = capOf(match, b) - b.overs;
     const safe = regular.filter(b => canFinish({ ...caps, [b.idx]: caps[b.idx] - 1 }, b.idx, oversLeft - 1));
     if (safe.length) return safe;
     if (regular.length) return regular;
@@ -250,6 +333,9 @@
     // Last resort: anyone fit to bowl except the previous over's bowler
     return all.filter(b => b.idx !== inn.lastOverBowler).map(b => ({ ...b, extraOver: true }));
   }
+
+  // a player's own over limit (openers from Season 5 bowl just one over), never above the match limit
+  function capOf(match, p) { return p.maxOvers != null ? Math.min(p.maxOvers, match.maxOversPerBowler) : match.maxOversPerBowler; }
 
   // Greedy check: always give the next over to whoever has the most overs left
   // (excluding the previous bowler). This is optimal for "no two in a row".
@@ -275,6 +361,12 @@
     inn.bowler = idx;
     if (!inn.bowlers[idx]) inn.bowlers[idx] = { balls: 0, runs: 0, wkts: 0, dots: 0, wides: 0, nbs: 0, maidens: 0, fours: 0, sixes: 0 };
     inn.bowlers[idx].overStartRuns = inn.bowlers[idx].runs;
+    if (match.test) {
+      const key = inn.bowl + ':' + idx, day = testDay(match);
+      match.spells = match.spells || {};
+      const sp = match.spells[key];
+      match.spells[key] = sp && sp.day === day ? { day, overs: sp.overs + 1 } : { day, overs: 1 };
+    }
     if (inn.bowlers[idx].order === undefined) inn.bowlers[idx].order = Object.keys(inn.bowlers).length;
     inn.overLog.push([]);
   }
@@ -290,10 +382,11 @@
     for (const b of options) {
       // a tired second over counts against a bowler
       let s = (match.secondOverPenalty && b.overs >= 1 && !inn.superOver ? b.bowl - match.secondOverPenalty : b.bowl) + rand() * 10;
+      if (match.test) { const sp = match.spells && match.spells[inn.bowl + ':' + b.idx]; s -= testTired(match, inn.bowl, b.idx) + (sp && sp.day === testDay(match) && sp.overs >= TEST.tiredAfter ? 6 : 0); }
       if (match.pitch === 'dusty' && b.type === 'spin') s += 8;
       if (match.pitch === 'green' && b.type === 'pace') s += 8;
       if ((pp || death) && b.type === 'pace') s += 4;
-      const remaining = match.maxOversPerBowler - b.overs;
+      const remaining = capOf(match, b) - b.overs;
       const oversLeft = ovs(match, inn) - overNo;
       // save top bowlers for the end unless we must use them
       if (!death && b.bowl >= 78 && remaining <= 1 && oversLeft > 3) s -= 12;
@@ -310,6 +403,7 @@
   // ---------- Probability model ----------
   function phaseOf(match, inn) {
     if (inn.superOver) return 'death';
+    if (match.test) return 'middle';
     const overNo = Math.floor(inn.balls / 6);
     if (overNo < Math.max(1, Math.round(match.overs * 0.3))) return 'powerplay';
     if (overNo >= Math.floor(match.overs * 0.8)) return 'death';
@@ -322,7 +416,7 @@
     const p = match.teams[inn.bowl].players[idx];
     const st = inn.bowlers[idx];
     const tired = match.secondOverPenalty && !inn.superOver && st && st.balls >= 6;
-    return Math.max(5, p.bowl - (tired ? match.secondOverPenalty : 0));
+    return Math.max(5, p.bowl - (tired ? match.secondOverPenalty : 0) - (match.test ? testTired(match, inn.bowl, idx) : 0));
   }
 
   function ballProbabilities(match, batMode, bowlPlan) {
@@ -349,12 +443,20 @@
     mul('W', Math.exp(SKILL.bW * bq - SKILL.aW * aq));
 
     // Getting set: after 25 balls a batter is set (openers in competition matches after 12 balls).
-    const opener = !!batter.noBowl;
+    const opener = !!(batter.noBowl || batter.opener);
     if (bstat.balls >= (opener ? 12 : 25)) { mul('W', 0.85); mul('4', 1.1); mul('6', 1.1); }
 
     // Phase
     const phase = phaseOf(match, inn);
     if (phase === 'powerplay') { mul('4', 1.15); mul('6', 1.05); }
+    // a competition format can make wickets a little rarer (Season 5 on: 5 batters, so fewer all-outs)
+    if (match.wicketFactor && !inn.superOver) mul('W', match.wicketFactor);
+    if (match.test) {
+      mul('6', TEST.six); mul('4', TEST.four); mul('0', TEST.dot); mul('W', TEST.wkt);
+      const day = testDay(match), ty = bowler.type;
+      if (day === 1 && ty === 'pace') mul('W', 1.1);                         // fresh pitch: a bit for the seamers
+      if (day >= 4) { mul('W', ty === 'spin' ? 1.3 : 1.1); mul('0', 1.05); }  // worn pitch: spinners on top
+    }
     if (phase === 'death') { mul('6', 1.2); mul('4', 1.1); mul('W', 1.1); }
 
     // Pitch
@@ -539,6 +641,10 @@
     }
     inn.log.push(ev);
     checkEnd(match);
+    if (match.test && (ev.endOfOver || inn.done) && !match.result) {
+      const done = Math.floor(matchBalls(match) / (match.test.perDay * 6));
+      if (done > (match.test.stumps || 0)) { match.test.stumps = done; ev.stumps = done; }
+    }
     return ev;
   }
 
@@ -589,6 +695,13 @@
 
   function checkEnd(match) {
     const inn = cur(match);
+    if (match.test) {
+      const allOut = inn.wkts >= maxWkts(match, inn) || !!inn.noBatters;
+      const timeUp = matchBalls(match) >= testTotalBalls(match);
+      const chased = inn.target !== null && inn.runs >= inn.target;
+      if (allOut || timeUp || chased) { inn.done = true; inn.bowler = null; decideTest(match, timeUp && !allOut && !chased); }
+      return;
+    }
     const allOut = inn.wkts >= maxWkts(match, inn) || !!inn.noBatters;
     const oversDone = inn.balls >= ovs(match, inn) * 6;
     const chased = inn.target !== null && inn.runs >= inn.target;
@@ -643,6 +756,17 @@
   // Returns false when the match is over.
   function startNextInnings(match) {
     if (match.result) return false;
+    if (match.test) {
+      const n = match.innings.length, last = match.innings[n - 1];
+      if (!last.done || n >= 4) return false;
+      if (followOnPossible(match)) return false;          // the captain decides first (setFollowOn)
+      let bat;
+      if (n === 1) bat = 1 - last.bat;
+      else if (n === 2) bat = match.followOn ? last.bat : match.innings[0].bat;
+      else bat = [0, 1].find(t => match.innings.filter(I => I.bat === t).length < 2);
+      startInnings(match, bat);
+      return true;
+    }
     const n = match.innings.length;
     const last = match.innings[n - 1];
     if (!last.done) return false;
@@ -661,6 +785,7 @@
   // ---------- CPU decision making ----------
   function cpuBatMode(match) {
     const inn = cur(match);
+    if (match.test && !inn.superOver) return testBatMode(match, inn);
     const ballsLeft = ovs(match, inn) * 6 - inn.balls;
     const wktsLeft = maxWkts(match, inn) - inn.wkts;
     const phase = phaseOf(match, inn);
@@ -701,8 +826,29 @@
     return 'normal';
   }
 
+  function testBatMode(match, inn) {
+    const info = testInfo(match), oversLeft = info.ballsLeft / 6, wktsLeft = maxWkts(match, inn) - inn.wkts;
+    if (inn.freeHit) return 'attack';
+    if (inn.target !== null) {
+      const need = inn.target - inn.runs, rpo = need / Math.max(oversLeft, 0.5);
+      if (rpo > 7 || (wktsLeft <= 1 && rpo > 3)) return 'defend';          // can't get there: bat out the draw
+      if (rpo > 4.5 && wktsLeft >= 3) return 'attack';
+      return 'normal';
+    }
+    if (match.innings.length === 3) {
+      const lead = info.totals[inn.bat] - info.totals[1 - inn.bat];
+      if (lead > 60 && oversLeft < 30) return 'attack';                      // quick runs before a declaration
+      if (lead < 0 && oversLeft < 20) return 'defend';                       // save the match
+    }
+    if (wktsLeft <= 1) return 'defend';
+    return rand() < 0.15 ? 'attack' : rand() < 0.2 ? 'defend' : 'normal';
+  }
   function cpuBowlPlan(match) {
     const inn = cur(match);
+    if (match.test && !inn.superOver) {
+      if (inn.target !== null) { const info = testInfo(match), rpo = (inn.target - inn.runs) / Math.max(info.ballsLeft / 6, 0.5); return rpo > 5 ? 'attack' : 'tight'; }
+      return inn.batters[inn.striker].balls < 6 ? 'attack' : rand() < 0.3 ? 'tight' : 'normal';
+    }
     const ballsLeft = ovs(match, inn) * 6 - inn.balls;
     const phase = phaseOf(match, inn);
     if (inn.target !== null) {
@@ -751,7 +897,8 @@
   const api = {
     BAT_TABLES, BOWL_PLANS, PITCHES, PRESET_TEAMS,
     createMatch, doToss, cpuTossDecision, tossDecision, startInnings, cur, effectiveBowl,
-    eligibleBowlers, needsBowler, setBowler, cpuChooseBowler,
+    eligibleBowlers, needsBowler, setBowler, cpuChooseBowler, capOf,
+    testInfo, followOnPossible, setFollowOn, cpuFollowOn, canDeclare, declare, cpuShouldDeclare, testDay,
     ballProbabilities, bowlBall, cpuBatMode, cpuBowlPlan, startNextInnings,
     oversStr, runRate, setRandom, mulberry32, phaseOf, winProbability,
   };

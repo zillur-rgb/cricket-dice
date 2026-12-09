@@ -18,11 +18,11 @@
   const WRESTLERS = [
     // WWE & NXT
     'Roman Reigns', 'Cody Rhodes', 'Seth Rollins', 'CM Punk', 'Gunther', 'Drew McIntyre', 'Jey Uso', 'Jimmy Uso', 'Solo Sikoa', 'Jacob Fatu',
-    'Bron Breakker', 'Bronson Reed', 'LA Knight', 'Sami Zayn', 'Randy Orton', 'Dominik Mysterio', 'Rey Mysterio', 'Finn Balor', 'Damian Priest', 'Logan Paul',
+    'Bron Breakker', 'Wren Sinclair', 'LA Knight', 'Sami Zayn', 'Randy Orton', 'Dominik Mysterio', 'Rey Mysterio', 'Finn Balor', 'Damian Priest', 'Logan Paul',
     'Carmelo Hayes', 'Penta', 'Sheamus', 'Rusev', 'Oba Femi', "Je'Von Evans", 'Ethan Page', 'Joe Hendry', 'Ricky Saints', 'Tavion Heights',
     'Myles Borne', 'Christian Cage',
     // AEW
-    'Kenny Omega', 'Will Ospreay', 'MJF', 'Jon Moxley', 'Hangman Adam Page', 'Swerve Strickland', 'Darby Allin', 'Orange Cassidy', 'Kazuchika Okada', 'Konosuke Takeshita',
+    'Kenny Omega', 'Will Ospreay', 'MJF', 'Kendal Gray', 'Hangman Adam Page', 'Swerve Strickland', 'Darby Allin', 'Orange Cassidy', 'Kazuchika Okada', 'Konosuke Takeshita',
     'Kyle Fletcher', 'Ricochet', 'Claudio Castagnoli', 'Samoa Joe', 'Adam Cole', 'Jay White', 'Mark Briscoe', 'Brody King', 'Mike Bailey', 'Kevin Knight',
   ];
 
@@ -78,6 +78,8 @@
     league: { name: 'Länderliga', overs: 5, maxOversPerBowler: 1, squad: 7, kind: 'league', format: 'div', legacy: true },
     liga: { name: 'Städteliga', overs: 5, maxOversPerBowler: 2, squad: 6, kind: 'liga', format: 'd3', teams: 'cup', divs: 3, divSize: 6 },
     cup: { name: 'Städtepokal', overs: 6, maxOversPerBowler: 1, maxBallsPerBatter: 12, squad: 6, kind: 'cup', format: 'v2' },
+    // Test matches: the 8 best-ranked clubs, knockout. 5 days of 16 overs, up to 4 innings.
+    test: { name: 'Testliga', overs: 80, days: 5, perDay: 16, kind: 'test', teams: 'cup', format: 'ko8' },
   };
   const LIGA_CLUBS = 18;   // before Dresden joined: the other 2 clubs played only the Städtepokal
   // cupVersion 3: Dresden joins as the 21st club. From the next season every club plays both
@@ -91,9 +93,33 @@
     { name: 'Tatum Paxley', role: 'bowl', bat: 33, bowl: 79, type: 'spin' },
     { name: 'Ivy Nile', role: 'bowl', bat: 30, bowl: 82, type: 'pace' },
   ];
+  // From club season 5: 24 clubs of 5 players. Three new clubs join at the draft after Season 4.
+  // Städteliga 3 divisions of 8, Städtepokal 6 groups of 4 → Round of 16 (12 + 4 best thirds).
+  // 8 overs in both. All 5 bowl: the two openers 1 over each, the other three 2 overs each
+  // (their 2nd over 35 rating points weaker). A Städtepokal batter retires not out after 16 balls.
+  const V4_SEASON = 5;
+  const V4_CLUBS = [
+    { id: 'wiesbaden', name: 'Wiesbaden', short: 'WIE', state: 'he', color: 'hsl(205 70% 55%)' },
+    { id: 'jena', name: 'Jena', short: 'JEN', state: 'th', color: 'hsl(330 60% 58%)' },
+    { id: 'braunschweig', name: 'Braunschweig', short: 'BRA', state: 'ni', color: 'hsl(150 55% 45%)' },
+  ];
+  const WF = 0.72;     // tuned so about 3% of innings end all out, as with 6 batters before
+  const V4 = { overs: 8, maxOversPerBowler: 2, squad: 5, maxBallsPerBatter: 16, secondOverPenalty: 35, divSize: 8, wicketFactor: WF };
   const expanded = db => teamsOf(db, 'cup').length >= 21;
-  const ligaDivSize = db => (expanded(db) ? 7 : COMPS.liga.divSize);
-  const newCup = c => c && c.kind === 'cup' && (c.format === 'v2' || c.format === 'v3');   // 20/21-club Städtepokal (not the old 24 cities)
+  const big24 = db => teamsOf(db, 'cup').length >= 24;
+  const v4Comp = c => !!(c && c.rules === 'v4');
+  const squadSizeOf = db => (big24(db) ? V4.squad : COMPS.cup.squad);
+  // the three new clubs join once Season 4 (or a later one) is over, before the draft
+  function expandTo24(db) {
+    if (big24(db) || !db.clubs || (db.clubs.seasons || 0) < V4_SEASON - 1) return false;
+    const comps = clubSeasonComps(db, db.clubs.seasons);
+    if (!comps.length || comps.some(c => c.status !== 'complete')) return false;
+    for (const c of V4_CLUBS) if (!db.teams.cup.some(t => t.id === c.id)) db.teams.cup.push({ ...c, players: [], since: new Date().toISOString() });
+    db.cupVersion = 4;
+    return true;
+  }
+  const ligaDivSize = db => (big24(db) ? V4.divSize : expanded(db) ? 7 : COMPS.liga.divSize);
+  const newCup = c => c && c.kind === 'cup' && (c.format === 'v2' || c.format === 'v3' || c.format === 'v4');   // 20/21-club Städtepokal (not the old 24 cities)
   const STAGE_LABEL = { league: 'League', group: 'Group stage', R2: 'Second round', R16: 'Round of 16', QF: 'Quarterfinal', SF: 'Semifinal', F: 'Final',
     SF2: '2. Liga semifinal', F2: '2. Liga final', PO: 'Play-off', playoffs: 'Playoffs' };
   // Städtepokal v2: 20 cities × 6 players. These four left the competition; their players moved.
@@ -350,7 +376,7 @@
     const byTable = (rowsList) => rowsList.flatMap(rows => rows.map((r, i) => ({ ...r, place: i })))
       .sort((a, b) => a.place - b.place || b.pts - a.pts || b.nrr - a.nrr).forEach(r => push(r.id));
     const sfLosers = comp.fixtures.filter(f => f.stage === 'SF' && f.result).map(loserOf);
-    if (comp.format === 'v3' && comp.seeds) {
+    if ((comp.format === 'v3' || comp.format === 'v4') && comp.seeds) {
       for (const st of ['SF', 'QF', 'R16']) comp.fixtures.filter(f => f.stage === st && f.result).map(loserOf)
         .sort((a, b) => comp.seeds.indexOf(a) - comp.seeds.indexOf(b)).forEach(push);
     }
@@ -465,16 +491,22 @@
   // Städteliga: top 2 of the 2. and 3. Liga go up, bottom 2 of the 1. and 2. Liga go down (by the table)
   // The last season of 6 per division before the move to 7 is a changeover season:
   // only the bottom club of the 1. Liga goes down and nobody goes down from the 2. Liga.
+  // 'to7': the last season of 6 per division (Dresden joins). 'to8': the last season of 7 (Season 4):
+  // nobody goes down, the 2. Liga winner and the top 2 of the 3. Liga go up, the 3 new clubs start in the 3. Liga.
   function ligaChangeover(db, comp) {
-    return !!(comp && comp.kind === 'liga' && comp.divisions && comp.divisions[1].length === 6 && expanded(db)
-      && !db.competitions.some(c => c.kind === 'liga' && c.season === comp.season + 1 && c.divisions && c.divisions[1].length === 6));
+    if (!comp || comp.kind !== 'liga' || !comp.divisions) return false;
+    const n = comp.divisions[1].length;
+    const next = db.competitions.some(c => c.kind === 'liga' && c.season === comp.season + 1 && c.divisions && c.divisions[1].length === n);
+    if (n === 6 && expanded(db) && !next) return 'to7';
+    if (n === 7 && (comp.clubSeason || 0) >= V4_SEASON - 1 && !next) return 'to8';
+    return false;
   }
   function ligaMoves(db, comp) {
     const t = k => divTable(db, comp, k).map(r => r.id);
     const d1 = t(1), d2 = t(2), d3 = t(3);
     const ch = ligaChangeover(db, comp);
-    const upTo = { 1: d2.slice(0, 2), 2: d3.slice(0, 2) };
-    const downTo = ch ? { 2: d1.slice(-1), 3: [] } : { 2: d1.slice(-2), 3: d2.slice(-2) };
+    const upTo = { 1: d2.slice(0, ch === 'to8' ? 1 : 2), 2: d3.slice(0, 2) };
+    const downTo = ch === 'to8' ? { 2: [], 3: [] } : ch ? { 2: d1.slice(-1), 3: [] } : { 2: d1.slice(-2), 3: d2.slice(-2) };
     return { upTo, downTo, up: upTo[1].concat(upTo[2]), down: downTo[2].concat(downTo[3]), changeover: ch };
   }
 
@@ -503,7 +535,7 @@
     const changedMatches = [];
     if (old !== name) {
       const re = new RegExp(`(^|[^\\w])${old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^\\w])`, 'g');
-      for (const m of db.matches) {
+      for (const m of db.matches.concat(...db.competitions.filter(c => c.kind === 'test').map(c => c.cards || []))) {
         let hit = false;
         for (const I of m.innings.concat(m.superOvers || [])) for (const b of I.batting) {
           if (b.how && re.test(b.how)) { re.lastIndex = 0; b.how = b.how.replace(re, (all, pre) => pre + name); hit = true; }
@@ -523,6 +555,196 @@
       }
     }
     return changedMatches;
+  }
+
+  // Fixed renames for every profile (old name → new name). Returns the scorecards whose text changed.
+  const FIXED_RENAMES = [['Bronson Reed', 'Wren Sinclair'], ['Jon Moxley', 'Kendal Gray'], ['John Moxley', 'Kendal Gray']];
+  function applyRenames(db) {
+    const matches = [];
+    let changed = false;
+    for (const [from, to] of FIXED_RENAMES) {
+      const p = db.players.find(x => x.name === from);
+      if (!p || db.players.some(x => x.name === to)) continue;
+      matches.push(...renamePlayer(db, p.id, to));
+      changed = true;
+    }
+    return changed ? { matches } : null;
+  }
+
+  // ---------------- Ratings after each club season ----------------
+  // Every 4 club seasons (after Season 4, 8, 12 …), every player's BAT and BOWL move by at most ±7,
+  // by how they played in those 4 seasons compared with what their rating promised:
+  //   batting: (runs + 0.4 × (runs − balls)) per innings, so quick runs count a bit more
+  //   bowling: (20 × wickets − runs conceded) per over
+  // For each skill the season's players are compared with a straight line fitted through
+  // "rating → performance"; doing better than the line moves the rating up, worse moves it down
+  // (3 points per standard deviation). Fewer than 8 innings / 8 overs count for less; under
+  // 3 innings or 3 overs there is no change. The changes are kept in db.clubs.rated[last season].
+  const RATE_EVERY = 4, RATE_CAP = 7;
+  function seasonRatingChanges(db, n) {
+    const ids = new Set();
+    for (let k = Math.max(1, n - RATE_EVERY + 1); k <= n; k++) for (const c of clubSeasonComps(db, k)) ids.add(c.id);
+    const by = {};
+    const get = pid => by[pid] = by[pid] || { inn: 0, runs: 0, balls: 0, overs: 0, bb: 0, rc: 0, w: 0 };
+    for (const m of db.matches) {
+      if (!ids.has(m.compId)) continue;
+      for (const I of m.innings) {
+        if (I.superOver) continue;
+        for (const b of I.batting) { const x = get(b.pid); x.inn++; x.runs += b.r; x.balls += b.b; }
+        for (const b of I.bowling) { const x = get(b.pid); x.bb += b.balls; x.rc += b.r; x.w += b.w; }
+      }
+    }
+    const pm = playerMap(db);
+    const fit = (rows) => {          // least squares: perf = a + b × rating
+      if (rows.length < 5) return null;
+      const n = rows.length, mx = rows.reduce((s, r) => s + r.x, 0) / n, my = rows.reduce((s, r) => s + r.y, 0) / n;
+      const sxx = rows.reduce((s, r) => s + (r.x - mx) ** 2, 0), sxy = rows.reduce((s, r) => s + (r.x - mx) * (r.y - my), 0);
+      const b = sxx ? sxy / sxx : 0, a = my - b * mx;
+      const res = rows.map(r => r.y - (a + b * r.x));
+      const sd = Math.sqrt(res.reduce((s, v) => s + v * v, 0) / n) || 1;
+      return { a, b, sd };
+    };
+    const batRows = [], bowlRows = [];
+    for (const pid in by) {
+      const x = by[pid], p = pm[pid]; if (!p) continue;
+      if (x.inn >= 3) batRows.push({ pid, x: p.bat, y: (x.runs + 0.4 * (x.runs - x.balls)) / x.inn, wt: Math.min(1, x.inn / 8) });
+      if (x.bb >= 18) bowlRows.push({ pid, x: p.bowl, y: (20 * x.w - x.rc) * 6 / x.bb, wt: Math.min(1, x.bb / 48) });
+    }
+    const out = {};
+    const apply = (rows, key) => {
+      const f = fit(rows); if (!f) return;
+      for (const r of rows) {
+        const z = (r.y - (f.a + f.b * r.x)) / f.sd;
+        const d = Math.max(-RATE_CAP, Math.min(RATE_CAP, Math.round(z * 3 * r.wt)));
+        if (d) (out[r.pid] = out[r.pid] || [0, 0])[key] = d;
+      }
+    };
+    apply(batRows, 0); apply(bowlRows, 1);
+    return out;
+  }
+  function applySeasonRatings(db) {
+    if (!db.clubs || !db.clubs.seasons) return null;
+    let done = null;
+    for (let n = RATE_EVERY; n <= db.clubs.seasons; n += RATE_EVERY) {
+      if (db.clubs.rated && db.clubs.rated[n]) continue;
+      const comps = clubSeasonComps(db, n);
+      if (!comps.length || comps.some(c => c.status !== 'complete')) continue;
+      const ch = seasonRatingChanges(db, n);
+      const pm = playerMap(db);
+      for (const pid in ch) {
+        const p = pm[pid];
+        p.bat = Math.max(5, Math.min(99, p.bat + ch[pid][0]));
+        p.bowl = Math.max(5, Math.min(99, p.bowl + ch[pid][1]));
+      }
+      (db.clubs.rated = db.clubs.rated || {})[n] = ch;
+      done = n;
+    }
+    return done;
+  }
+  // the last season's rating change for one player: { season, bat, bowl } or null
+  function lastRatingChange(db, pid) {
+    const r = db.clubs && db.clubs.rated; if (!r) return null;
+    const n = Math.max(...Object.keys(r).map(Number));
+    if (!isFinite(n)) return null;
+    const c = r[n][pid] || [0, 0];
+    return { season: n, bat: c[0], bowl: c[1] };
+  }
+
+  // ---------------- Testliga ----------------
+  // Its own competition next to the club seasons. Its scorecards are kept with the Testliga season
+  // (comp.cards), never in db.matches, so nothing counts for one-day stats, records, form, club
+  // ranking, head-to-heads or the season pages. Test stats are worked out from comp.cards (testStats).
+  // A Test that is being played is kept in comp.live, so it can be continued on any device.
+  // A drawn (or tied) knockout Test: the side with the first-innings lead goes through.
+  const TEST_SEED_ORDER = [[1, 8], [4, 5], [2, 7], [3, 6]];
+  function startTestliga(db) {
+    const cur = activeComp(db, 'test');
+    if (cur) return cur;
+    const season = db.competitions.filter(c => c.kind === 'test').length + 1;
+    const top = clubRanking(db).rows.map(r => r.id).filter(id => teamsOf(db, 'cup').some(t => t.id === id && t.players.length >= 2)).slice(0, 8);
+    const cfg = COMPS.test, r = rng((Date.now() % 100000) + season * 13);
+    const comp = { id: `test-s${season}`, kind: 'test', name: cfg.name, season, status: 'active', stage: 'QF', overs: cfg.overs, days: cfg.days, perDay: cfg.perDay,
+      format: cfg.format, seeds: top, startedAt: new Date().toISOString(), fixtures: [], cards: [], live: null, summary: null };
+    const pitches = ['balanced', 'flat', 'green', 'dusty'];
+    TEST_SEED_ORDER.forEach(([a, b], i) => addFixture(comp, 'QF', 1, top[a - 1], top[b - 1], { label: `Quarterfinal ${i + 1} (${a} v ${b})`, pitch: pitches[Math.floor(r() * 4)] }));
+    db.competitions.push(comp);
+    return comp;
+  }
+  function buildTestMatch(db, comp, f) {
+    const teams = [engineTeam(db, 'cup', f.home, comp), engineTeam(db, 'cup', f.away, comp)];
+    return E.createMatch({ overs: comp.overs, maxOversPerBowler: comp.overs, lastManStands: true, pitch: f.pitch, test: { days: comp.days, perDay: comp.perDay }, teams });
+  }
+  // the first-innings lead decides a drawn or tied knockout Test (then total runs, then a coin toss)
+  function testWinner(match) {
+    if (match.result.winner !== null && match.result.winner !== undefined) return { idx: match.result.winner, text: match.result.text };
+    const first = t => (match.innings.find(I => I.bat === t) || { runs: 0 }).runs;
+    const total = t => match.innings.filter(I => I.bat === t).reduce((s, I) => s + I.runs, 0);
+    const how = match.result.tie ? 'Match tied' : 'Match drawn';
+    if (first(0) !== first(1)) { const w = first(0) > first(1) ? 0 : 1; return { idx: w, text: `${how}. ${match.teams[w].name} go through on first-innings lead (${first(w)} v ${first(1 - w)})` }; }
+    if (total(0) !== total(1)) { const w = total(0) > total(1) ? 0 : 1; return { idx: w, text: `${how}. ${match.teams[w].name} go through on more runs` }; }
+    const w = Math.random() < 0.5 ? 0 : 1;
+    return { idx: w, text: `${how}. ${match.teams[w].name} go through on a coin toss` };
+  }
+  function recordTest(db, compId, fixtureId, match, mode) {
+    const comp = db.competitions.find(c => c.id === compId);
+    const f = comp.fixtures.find(x => x.id === fixtureId);
+    if (f.result) throw new Error('Match already recorded');
+    const engineResult = match.result;
+    const w = testWinner(match);
+    match.result = { ...engineResult, winner: w.idx, text: w.text };
+    const { summary, result } = summarize(db, comp, f, match, mode);
+    match.result = engineResult;
+    summary.test = { days: comp.days, perDay: comp.perDay, draw: !!engineResult.draw, tie: !!engineResult.tie, innings: !!engineResult.innings, dayEnded: E.testDay(match) };
+    comp.cards.push(summary);
+    f.matchId = summary.id; f.result = result;
+    if (comp.live && comp.live.fixtureId === fixtureId) comp.live = null;
+    const done = st => comp.fixtures.filter(x => x.stage === st).every(x => x.result);
+    const won = st => comp.fixtures.filter(x => x.stage === st).map(x => x.result.winner);
+    if (comp.stage === 'QF' && done('QF')) { const q = won('QF'); addFixture(comp, 'SF', 1, q[0], q[1], { label: 'Semifinal 1', pitch: 'balanced' }); addFixture(comp, 'SF', 1, q[2], q[3], { label: 'Semifinal 2', pitch: 'green' }); comp.stage = 'SF'; }
+    else if (comp.stage === 'SF' && done('SF')) { const q = won('SF'); addFixture(comp, 'F', 1, q[0], q[1], { label: 'Final', pitch: 'dusty' }); comp.stage = 'F'; }
+    else if (comp.stage === 'F' && done('F')) {
+      const fin = comp.fixtures.find(x => x.stage === 'F');
+      comp.status = 'complete'; comp.finishedAt = new Date().toISOString();
+      const st = testStats(db, [comp]);
+      const best = (k) => Object.entries(st).map(([pid, x]) => ({ pid, name: x.name, v: x.all[k] })).filter(x => x.v).sort((a, b) => b.v - a.v)[0] || null;
+      comp.summary = { champion: fin.result.winner, runnerUp: fin.result.winner === fin.home ? fin.away : fin.home, final: { id: fin.matchId, result: fin.result.text }, topRuns: [best('runs')].filter(Boolean), topWkts: [best('wkts')].filter(Boolean) };
+    }
+    return summary;
+  }
+  function simulateTest(db, comp, f) {
+    const m = buildTestMatch(db, comp, f);
+    E.doToss(m, 'heads');
+    const tw = m.toss.winner, choice = E.cpuTossDecision ? E.cpuTossDecision(m) : 'bat';
+    E.startInnings(m, choice === 'bat' ? tw : 1 - tw);
+    playTestOn(m, Infinity);
+    return m;
+  }
+  // computer plays the match on: up to `balls` balls (Infinity: to the end). Stops at the follow-on decision only if askFollowOn.
+  function playTestOn(m, balls, opts) {
+    let n = 0;
+    while (!m.result && n < balls) {
+      const inn = E.cur(m);
+      if (inn.done) {
+        if (E.followOnPossible(m)) { if (opts && opts.askFollowOn) return 'followon'; E.setFollowOn(m, E.cpuFollowOn(m)); }
+        if (!E.startNextInnings(m)) break;
+        continue;
+      }
+      if (E.needsBowler(m)) E.setBowler(m, E.cpuChooseBowler(m));
+      const ev = E.bowlBall(m, E.cpuBatMode(m), E.cpuBowlPlan(m)); n++;
+      if (!inn.done && ev.endOfOver && E.cpuShouldDeclare(m)) E.declare(m);
+      if (ev.stumps && opts && opts.untilStumps) return 'stumps';
+    }
+    return m.result ? 'result' : 'paused';
+  }
+  function findTestCard(db, id) {
+    for (const c of db.competitions) if (c.kind === 'test' && c.cards) { const m = c.cards.find(x => x.id === id); if (m) return m; }
+    return null;
+  }
+  // Test career numbers, kept apart from the one-day stats (same shape as computeStats: x.all)
+  function testStats(db, comps) {
+    const cs = comps || db.competitions.filter(c => c.kind === 'test');
+    const matches = cs.flatMap(c => c.cards || []);
+    return computeStats({ players: db.players, matches, competitions: [] });
   }
 
   // ---------------- Lookups ----------------
@@ -623,12 +845,13 @@
     const info = draftRatings(db, comps);
     const points = {};
     for (const x of combinedRace(db, comps)) points[x.pid] = x.points;
+    expandTo24(db);
     const teams = teamsOf(db, kind);
-    const squadSize = COMPS[kind].squad;
+    const squadSize = squadSizeOf(db);
     // every side needs two real openers and at least three real bowlers; the rest is best available
     const wantBat = 2, wantBowl = 3;
     const plan = teams.map(t => {
-      const ranked = t.players.slice().sort((a, b) => (points[b] || 0) - (points[a] || 0) || info[b].value - info[a].value);
+      const ranked = t.players.slice().sort((a, b) => (points[b] || 0) - (points[a] || 0) || (info[b] ? info[b].value : 0) - (info[a] ? info[a].value : 0));
       return { id: t.id, kept: ranked.slice(0, KEEP), released: ranked.slice(KEEP), signed: [] };
     });
     const taken = new Set(plan.flatMap(t => t.kept));
@@ -642,13 +865,15 @@
     const picks = [];
     const was = {};
     for (const t of teams) for (const pid of t.players) was[pid] = t.id;
-    const rounds = squadSize - KEEP;
+    // new clubs keep nobody, so they pick in every round until their squad is full
+    const rounds = squadSize;
     for (let round = 0; round < rounds; round++) {
       const order = plan.slice().sort((a, b) => strength(a) - strength(b));
       if (round % 2) order.reverse();
       for (const t of order) {
         if (!pool.length) break;
         const have = squad(t);
+        if (have.length >= squadSize) continue;
         const bats = have.filter(pid => info[pid].role === 'bat').length;
         const bowls = have.length - bats;
         const slots = squadSize - have.length;
@@ -679,7 +904,7 @@
     }
     for (const p of db.players) {
       const t = teamsOf(db, kind).find(x => x.players.includes(p.id));
-      if (t) p.city = t.id;
+      p.city = t ? t.id : null;           // not drafted: a reserve until a club picks them
     }
     const { cup, liga } = startClubSeason(db);
     // the draft is kept with the season so it can be watched again later (only the players involved)
@@ -703,7 +928,8 @@
           pid: p.id, name: p.name, type: p.type,
           bat: Math.max(5, Math.min(99, p.bat + f.bat)), bowl: Math.max(5, Math.min(99, p.bowl + f.bowl)),
           baseBat: p.bat, baseBowl: p.bowl, form: f,
-          noBowl: i < 2,     // the two openers don't bowl
+          // the two openers don't bowl; from Season 5 (v4) they bowl one over each
+          ...(comp && comp.kind === 'test' ? { opener: i < 2 } : v4Comp(comp) ? { opener: i < 2, ...(i < 2 ? { maxOvers: 1 } : {}) } : { noBowl: i < 2 }),
         };
       });
     return { id: t.id, name: t.name, short: t.short, color: t.color, players };
@@ -787,10 +1013,14 @@
     const comp = {
       id: `${kind}-s${season}`, kind, name: cfg.name, season, status: 'active', stage: kind === 'cup' ? 'group' : 'league',
       overs: cfg.overs, maxOversPerBowler: cfg.maxOversPerBowler, maxBallsPerBatter: cfg.maxBallsPerBatter || null,
-      format: kind === 'cup' && expanded(db) ? 'v3' : cfg.format || null, startedAt: new Date().toISOString(),
+      format: kind === 'cup' && big24(db) ? 'v4' : kind === 'cup' && expanded(db) ? 'v3' : cfg.format || null, startedAt: new Date().toISOString(),
       fixtures: [], groups: null, summary: null,
       squads: snapshotSquads(kind === 'liga' ? teamsOf(db, 'cup').filter(t => ligaClubs(db).includes(t.id)) : kind === 'cup' && cfg.format !== 'v2' && db.teams.cupV1 ? db.teams.cupV1 : teamsOf(db, kind)),
     };
+    if ((kind === 'cup' || kind === 'liga') && big24(db)) {
+      Object.assign(comp, { rules: 'v4', overs: V4.overs, maxOversPerBowler: V4.maxOversPerBowler, secondOverPenalty: V4.secondOverPenalty, wicketFactor: V4.wicketFactor,
+        maxBallsPerBatter: kind === 'cup' ? V4.maxBallsPerBatter : null });
+    }
     let n = 0;
     const fx = (stage, round, home, away, extra) => ({ id: `${comp.id}-m${++n}`, stage, round, home, away, pitch: pickPitch(r), matchId: null, result: null, ...(extra || {}) });
     if (kind === 'liga') {
@@ -811,11 +1041,12 @@
     } else if (kind === 'league') {
       const ids = shuffle(db.teams.league.map(t => t.id), r);
       roundRobin(ids).forEach((games, ri) => games.forEach(([a, b]) => comp.fixtures.push(fx('league', ri + 1, a, b))));
-    } else if (comp.format === 'v3') {
-      // 7 groups of 3, everyone plays everyone in the group (one club rests each matchday)
+    } else if (comp.format === 'v3' || comp.format === 'v4') {
+      // v3: 7 groups of 3 (one club rests each matchday). v4: 6 groups of 4. Everyone plays everyone in the group.
       const ids = shuffle(teamsOf(db, 'cup').map(t => t.id), r);
+      const [letters, size] = comp.format === 'v4' ? ['ABCDEF', 4] : ['ABCDEFG', 3];
       comp.groups = {};
-      'ABCDEFG'.split('').forEach((g, gi) => { comp.groups[g] = ids.slice(gi * 3, gi * 3 + 3); });
+      letters.split('').forEach((g, gi) => { comp.groups[g] = ids.slice(gi * size, gi * size + size); });
       const perGroup = Object.fromEntries(Object.entries(comp.groups).map(([g, t]) => [g, roundRobin(t)]));
       for (let md = 0; md < 3; md++) {
         for (const g of Object.keys(comp.groups)) for (const [a, b] of perGroup[g][md]) comp.fixtures.push(fx('group', md + 1, a, b, { group: g }));
@@ -996,7 +1227,8 @@
       if (comp.kind === 'liga') {
         // Städteliga: the title race (table-only seasons) or the race for the semifinals, plus the relegation fight
         top = comp.tableOnly ? 1 : 4;
-        bottom = ligaChangeover(db, comp) ? (scope.d === 1 ? 1 : 0) : (scope.d < 3 ? 2 : 0);
+        const ch = ligaChangeover(db, comp);
+        bottom = ch === 'to8' ? 0 : ch ? (scope.d === 1 ? 1 : 0) : (scope.d < 3 ? 2 : 0);
       }
       else { top = scope.d === 1 ? 4 : 2; bottom = scope.d === 1 ? 2 : 0; }
     }
@@ -1148,6 +1380,7 @@
     ['muenchen', 'nuernberg', 'Bayern-Derby'], ['leipzig', 'dresden', 'Sachsenderby'], ['frankfurt', 'mainz', 'Rhein-Main-Derby'],
     ['stuttgart', 'mannheim', 'Südwest-Derby'], ['berlin', 'potsdam', 'Hauptstadtderby'], ['rostock', 'kiel', 'Ostseederby'],
     ['magdeburg', 'erfurt', 'Mitteldeutsches Derby'], ['hannover', 'bremen', 'Niedersachsen-Derby'], ['saarbruecken', 'mainz', 'Saar-Pfalz-Derby'],
+    ['wiesbaden', 'mainz', 'Landeshauptstadt-Derby'], ['jena', 'erfurt', 'Thüringen-Derby'], ['braunschweig', 'hannover', 'Niedersachsen-Derby'],
   ];
   function derbyOf(a, b) {
     const d = DERBIES.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
@@ -1681,7 +1914,7 @@
   function cupV3Qualifiers(db, comp) {
     const by = pos => rankRows(Object.keys(comp.groups).map(g => ({ ...groupTable(db, comp, g)[pos], group: g, tag: `${g}${pos + 1}` })));
     const thirdsAll = thirdPlaced(db, comp).map(x => ({ ...x, tag: `${x.group}3` }));
-    const seeds = [...by(0), ...by(1), ...thirdsAll.slice(0, 2)];
+    const seeds = [...by(0), ...by(1), ...thirdsAll.slice(0, 16 - 2 * Object.keys(comp.groups).length)];
     const order = [[1, 16], [8, 9], [4, 13], [5, 12], [2, 15], [7, 10], [3, 14], [6, 11]];
     const pairs = order.map(([a, b]) => [seeds[a - 1], seeds[b - 1]]);
     // a group's winner and runner-up shouldn't meet straight away: swap with the next tie
@@ -1777,7 +2010,7 @@
         comp.stage = 'SF';
       }
     } else {
-      if (comp.stage === 'group' && stageDone(comp, 'group') && comp.format === 'v3') {
+      if (comp.stage === 'group' && stageDone(comp, 'group') && (comp.format === 'v3' || comp.format === 'v4')) {
         const q = cupV3Qualifiers(db, comp);
         comp.seeds = q.seeds.map(x => x.id);
         comp.thirds = q.thirds.map(x => x.id);
@@ -1997,7 +2230,7 @@
       out.push({ key: 's' + n, label: `Season ${n}`, current: cs.some(c => c.status !== 'complete') || n === db.clubs.seasons,
         parts: [liga && `Städteliga S${liga.season}`, cup && `Städtepokal S${cup.season}`].filter(Boolean).join(' + '), ids: cs.map(c => c.id) });
     }
-    const early = comps.filter(c => c.clubSeason == null && !out.some(o => o.ids.includes(c.id)));
+    const early = comps.filter(c => c.clubSeason == null && c.kind !== 'test' && !out.some(o => o.ids.includes(c.id)));
     if (early.length) out.push({ key: 'early', label: 'Early days', parts: early.map(c => `${c.name} S${c.season}`).join(' + '), ids: early.map(c => c.id) });
     return out;
   }
@@ -2024,7 +2257,8 @@
     return E.createMatch({
       overs: comp.overs, maxOversPerBowler: maxOv, maxBallsPerBatter: comp.maxBallsPerBatter || null, pitch: f.pitch,
       lastManStands: true,   // competitions: the last batter bats on alone
-      secondOverPenalty: maxOv > 1 ? SECOND_OVER_PENALTY : 0,   // Städtepokal: a 2nd over is bowled tired
+      secondOverPenalty: maxOv > 1 ? (comp.secondOverPenalty || SECOND_OVER_PENALTY) : 0,   // a 2nd over is bowled tired
+      wicketFactor: comp.wicketFactor || null,
       teams,
     });
   }
@@ -2065,7 +2299,7 @@
   const api = {
     GIVEN_NAMES, WRESTLERS, STATES, CITIES, COMPS, STAGE_LABEL,
     buildWorld, newDB, playerMap, teamOf, activeComp, lastComp, engineTeam,
-    startCompetition, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer,
+    startCompetition, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, startTestliga, buildTestMatch, recordTest, simulateTest, playTestOn, findTestCard, testStats, testWinner, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
     buildMatch, simulateFixture, pendingFixtures, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
