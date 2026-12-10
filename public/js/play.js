@@ -41,6 +41,9 @@ function renderPlay() {
   app.querySelectorAll('[data-bowl]').forEach(b => b.onclick = () => { state.bowl = b.dataset.bowl; state.preview = true; renderPlay(); });
   // the Bowl / Auto over / Sim innings buttons exist twice: side column (desktop) and quick panel (phone)
   app.querySelectorAll('[data-act=bowl]').forEach(b => b.onclick = playBall);
+  // in the field view a tap on the field bowls the ball, like the Bowl button (during a ball it skips the animation)
+  const dl = document.getElementById('delivery');
+  if (dl) dl.onclick = () => { if (viewMode() === 'field' && !state.busy) playBall(); };
   app.querySelectorAll('[data-act=auto-over]').forEach(b => b.onclick = () => autoPlay(false));
   // Simulating ends the innings (often the match), so ask first: easy to tap by mistake
   app.querySelectorAll('[data-act=auto-inn]').forEach(b => b.onclick = () => {
@@ -217,8 +220,11 @@ function deliveryInner(animating) {
     caption = `<span>End of over</span><span></span>`;
     flash = state.overSum ? overSummaryHTML() : flashHTML(state.last.ev, state.fresh);
   } else {
+    if (viewMode() === 'field') return viewHTML(null, false);
     return `<div class="flash"><div class="small">Choose a bowler to start the over.</div></div>`;
   }
+  // the field view is only the picture: no captions or messages under it
+  if (viewMode() === 'field') return viewHTML(state.preview ? null : state.last, animating);
   const pic = viewMode() === 'needle' ? barHTML(probs, pos, hit, animating, state.fresh) : viewHTML(state.preview ? null : state.last, animating);
   return `${pic}<div class="bar-caption">${caption}</div>${flash}`;
 }

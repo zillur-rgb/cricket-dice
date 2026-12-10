@@ -254,7 +254,7 @@ function fieldHTML(L, animating) {
   const trail = T && T.hit != null && !animating && b ? `<line class="fv-trail seg-stroke-${k}" x1="-3" y1="17" x2="${f2(b.x)}" y2="${f2(b.y)}"/>` : `<line class="fv-trail seg-stroke-${k}" id="fv-trail" x1="-3" y1="17" x2="-3" y2="17" opacity="0"/>`;
   const bailsOff = T && T.bails && !animating;
   const shake = state.fresh && k === 'W' ? ' shake' : '';
-  return `<div class="view-wrap field-view${shake}" title="Tap to skip"><svg class="fv" viewBox="-125 -125 250 250" aria-label="The field from above">
+  return `<div class="view-wrap field-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}" style="cursor:pointer"><svg class="fv" viewBox="-125 -125 250 250" aria-label="The field from above">
     <circle class="fv-out" r="118"/><circle class="fv-in" r="60"/><circle class="fv-rope" r="110"/><circle class="fv-ring" r="60"/>
     <rect class="fv-pitch" x="-5" y="-25" width="10" height="50" rx="1.5"/>
     <rect class="fv-stump" x="-2.6" y="-22.8" width="5.2" height="1.6"/><rect class="fv-stump${bailsOff ? ' down' : ''}" x="-2.6" y="21.2" width="5.2" height="1.6"/>
