@@ -201,7 +201,11 @@
   // 5 days of match.test.perDay overs. Up to 4 innings; an innings ends all out, declared, or when
   // the match runs out of overs (then it's a draw). Fewer boundaries, more dots, and the pitch wears.
   const FOLLOW_ON = 60;           // a first-innings lead this big lets the side ask the others to bat again
-  const TEST = { six: 0.35, four: 0.75, dot: 1.35, wkt: 1.4, tiredAfter: 4, tiredPer: 5, tiredMax: 25 };
+  // Tuned for 5 days of 20 overs: about 1 wicket every 28–30 balls, innings of ~95 runs in ~22 overs,
+  // most Tests reach day 4 or 5 and fewer than 1 in 5 is drawn. set/setW: a batter in after `set` balls is harder
+  // to get out; pitch: how strongly the pitch type counts (0.5 = half as much as in one-day games); worn: spinners on days 4–5.
+  const TEST = { six: 0.35, four: 0.8, dot: 1.3, wkt: 1.2, tiredAfter: 4, tiredPer: 5, tiredMax: 25, set: 15, setW: 0.8, pitch: 0.5, worn: 1.15,
+    declRate: 4.0, declMin: 80, declLate: 30, decl1: 170 };
   const matchBalls = m => m.innings.reduce((s, I) => s + (I.superOver ? 0 : I.balls), 0);
   const testTotalBalls = m => m.test.days * m.test.perDay * 6;
   function testDay(m) { return Math.min(m.test.days, Math.floor(matchBalls(m) / (m.test.perDay * 6)) + 1); }
@@ -245,9 +249,12 @@
     const oversLeft = info.ballsLeft / 6;
     if (n === 3) {
       const lead = info.totals[inn.bat] - info.totals[1 - inn.bat];
-      return lead > 0 && (lead >= 230 || (oversLeft <= 24 && lead >= oversLeft * 6 + 40) || (oversLeft <= 12 && lead >= 60));
+      // set a target the other side would need TEST.declRate an over for, while there is time to bowl them out
+      return lead > 0 && (lead >= 230 || (lead >= Math.max(TEST.declMin, oversLeft * TEST.declRate)) || (oversLeft <= TEST.declLate && lead >= TEST.declMin * 0.75));
     }
-    if (n === 1) return inn.runs >= 320;
+    // a big first innings: declare and leave time to bowl the other side out twice
+    if (n === 1) return inn.runs >= TEST.decl1 || (inn.runs >= TEST.decl1 * 0.6 && oversLeft <= testTotalBalls(match) / 6 * 0.55);
+    if (n === 2) { const lead = info.totals[inn.bat] - info.totals[1 - inn.bat]; return lead >= TEST.decl1 * 0.6 && oversLeft <= testTotalBalls(match) / 6 * 0.45; }
     return false;
   }
   function decideTest(match, timeUp) {
@@ -426,7 +433,7 @@
     const bstat = inn.batters[inn.striker];
     const bowler = bowlTeam.players[inn.bowler];
     const w = { ...BAT_TABLES[batMode] };
-    const mul = (k, f) => { w[k] *= f; };
+    let mul = (k, f) => { w[k] *= f; };
 
     // Bowling plan
     const plan = BOWL_PLANS[bowlPlan];
@@ -444,7 +451,8 @@
 
     // Getting set: after 25 balls a batter is set (openers in competition matches after 12 balls).
     const opener = !!(batter.noBowl || batter.opener);
-    if (bstat.balls >= (opener ? 12 : 25)) { mul('W', 0.85); mul('4', 1.1); mul('6', 1.1); }
+    if (match.test) { if (bstat.balls >= TEST.set) { mul('W', TEST.setW); mul('4', 1.1); mul('6', 1.1); } }
+    else if (bstat.balls >= (opener ? 12 : 25)) { mul('W', 0.85); mul('4', 1.1); mul('6', 1.1); }
 
     // Phase
     const phase = phaseOf(match, inn);
@@ -455,12 +463,13 @@
       mul('6', TEST.six); mul('4', TEST.four); mul('0', TEST.dot); mul('W', TEST.wkt);
       const day = testDay(match), ty = bowler.type;
       if (day === 1 && ty === 'pace') mul('W', 1.1);                         // fresh pitch: a bit for the seamers
-      if (day >= 4) { mul('W', ty === 'spin' ? 1.3 : 1.1); mul('0', 1.05); }  // worn pitch: spinners on top
+      if (day >= 4) { mul('W', ty === 'spin' ? TEST.worn : 1 + (TEST.worn - 1) / 3); mul('0', 1.05); }  // worn pitch: spinners on top
     }
     if (phase === 'death') { mul('6', 1.2); mul('4', 1.1); mul('W', 1.1); }
 
     // Pitch
     const pt = match.pitch, ty = bowler.type;
+    if (match.test && TEST.pitch !== 1) { const raw = mul; mul = (k, f) => raw(k, Math.pow(f, TEST.pitch)); }
     if (pt === 'flat') { mul('W', 0.85); mul('4', 1.12); mul('6', 1.12); }
     if (pt === 'green') { if (ty === 'pace') { mul('W', 1.3); mul('4', 0.9); } else mul('W', 0.9); }
     if (pt === 'dusty') { if (ty === 'spin') { mul('W', 1.35); mul('0', 1.1); } else mul('W', 0.95); }
@@ -899,7 +908,7 @@
     createMatch, doToss, cpuTossDecision, tossDecision, startInnings, cur, effectiveBowl,
     eligibleBowlers, needsBowler, setBowler, cpuChooseBowler, capOf,
     testInfo, followOnPossible, setFollowOn, cpuFollowOn, canDeclare, declare, cpuShouldDeclare, testDay,
-    ballProbabilities, bowlBall, cpuBatMode, cpuBowlPlan, startNextInnings,
+    TEST, ballProbabilities, bowlBall, cpuBatMode, cpuBowlPlan, startNextInnings,
     oversStr, runRate, setRandom, mulberry32, phaseOf, winProbability,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

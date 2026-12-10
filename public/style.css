@@ -1103,4 +1103,10 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 .tl-res { font-size: 13px; line-height: 1.35; }
 .tl-fx .btn-row { margin: 2px 0 0; }
 .tl-past { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
-@media (max-width: 760px) { .tl-grid { grid-template-columns: 1fr; } }
+.tl-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
+.tl-group { padding: 14px; }
+.tl-group .standings { margin: 0; }
+.tl-gfx { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tl-gfx .tl-fx { background: var(--bg); border: 1px solid var(--line, rgba(255,255,255,.08)); box-shadow: none; }
+.tl-grid.tl-ko { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 760px) { .tl-grid, .tl-grid.tl-ko, .tl-groups, .tl-gfx { grid-template-columns: 1fr; } }
