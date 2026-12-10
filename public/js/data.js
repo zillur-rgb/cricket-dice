@@ -563,6 +563,9 @@ function applyFixes(db) {
   const r = C.applyRenames(db);
   if (r) { changed = true; if (state.savedIds) for (const id of r.matches) state.savedIds.delete(id); }
   if (ratingsAfterSeason(db)) changed = true;
+  // the old knockout Testliga is wiped: the Testliga starts again with two groups of four
+  const gone = C.resetOldTestligas(db);
+  if (gone.length) { changed = true; state.pendingDeletes = (state.pendingDeletes || []).concat(gone); }
   return changed;
 }
 // a finished club season (from Season 5 on) moves the ratings; say so once

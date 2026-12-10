@@ -56,9 +56,18 @@ function renderTestliga() {
   };
   const stage = (st, title) => {
     const list = comp.fixtures.filter(f => f.stage === st);
-    const n = st === 'QF' ? 4 : st === 'SF' ? 2 : 1;
-    const shown = list.concat(Array.from({ length: n - list.length }, (_, i) => ({ id: st + i, stage: st, label: st === 'SF' ? `Semifinal ${list.length + i + 1}` : 'Final', home: null, away: null, pitch: 'balanced', result: null })));
+    const n = st === 'SF' ? 2 : 1;
+    const sfLabel = ['Semifinal 1 (A1 v B2)', 'Semifinal 2 (B1 v A2)'];
+    const shown = list.concat(Array.from({ length: n - list.length }, (_, i) => ({ id: st + i, stage: st, label: st === 'SF' ? sfLabel[list.length + i] : 'Final', home: null, away: null, pitch: 'balanced', result: null })));
     return `<div class="tl-col"><h3>${title}</h3>${shown.map(fx).join('')}</div>`;
+  };
+  // the two groups: table, then the six Tests by round
+  const group = g => {
+    const rows = C.testGroupTable(db, comp, g);
+    const table = `<div class="table-scroll"><table class="card standings"><thead><tr><th>#</th><th>Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th>Pts</th><th title="Runs per wicket scored ÷ runs per wicket conceded">RQ</th></tr></thead><tbody>
+      ${rows.map((r, i) => `<tr class="${i < 2 ? 'q' : ''}"><td>${i + 1}</td><td><button class="plink" data-team="${r.id}">${nm(r.id)}</button></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td><b>${r.pts}</b></td><td>${r.p ? r.q.toFixed(2) : '–'}</td></tr>`).join('')}
+    </tbody></table></div>`;
+    return `<div class="tl-col panel tl-group"><h3>Group ${g}</h3>${table}<div class="tl-gfx">${comp.fixtures.filter(f => f.stage === 'group' && f.group === g).map(fx).join('')}</div></div>`;
   };
   const S = comp.summary;
   const champ = comp.status === 'complete' && S ? `<div class="panel season-banner"><div><div class="cc-kicker">Testliga ${comp.season} champions</div><b>🏆 ${nm(S.champion)}</b>
@@ -67,12 +76,15 @@ function renderTestliga() {
   const past = db.competitions.filter(c => c.kind === 'test' && c.status === 'complete' && c !== comp).reverse()
     .map(c => `<li>Testliga ${c.season}: <b>${nm(c.summary.champion)}</b> <span class="muted">beat ${nm(c.summary.runnerUp)} in the final</span></li>`).join('');
   app.innerHTML = `<section class="comp testliga">
-    <div class="setup-hero"><h1>Testliga ${comp.season}</h1><p>Test matches between the 8 best clubs in the club ranking when it started: quarterfinals, semifinals and a final.
+    <div class="setup-hero"><h1>Testliga ${comp.season}</h1><p>Test matches between the 8 best clubs in the club ranking when it started, in two groups of four (seeds 1, 4, 5, 8 and 2, 3, 6, 7).
+      Everyone plays everyone in the group once: a win is 2 points, a draw 1; level on points, more wins and then the runs-per-wicket quotient (RQ) decide.
+      The top 2 of each group reach the semifinals (A1 v B2, B1 v A2), then the final.
       Five days of ${comp.perDay} overs (${comp.overs} in all), up to four innings. An innings ends when the side is all out, declares, or the match runs out of overs; then it's a draw.
-      A drawn knockout Test goes to the side with the first-innings lead. Follow-on: a first-innings lead of 60 or more. The pitch wears: pace on day 1, spin from day 4.
+      A drawn group Test stays a draw; a drawn semifinal or final goes to the side with the first-innings lead. Follow-on: a first-innings lead of 60 or more. The pitch wears: pace on day 1, spin from day 4.
       You can leave a Test at any time and continue it later, on any device. Tests don't count for the one-day stats, records, form or club ranking.</p></div>
     ${champ}
-    <div class="tl-grid">${stage('QF', 'Quarterfinals')}${stage('SF', 'Semifinals')}${stage('F', 'Final')}</div>
+    <div class="tl-groups">${group('A')}${group('B')}</div>
+    <div class="tl-grid tl-ko">${stage('SF', 'Semifinals')}${stage('F', 'Final')}</div>
     ${past ? `<div class="panel" style="margin-top:16px"><h3>Past Testligas</h3><ul class="tl-past">${past}</ul></div>` : ''}
   </section>`;
   app.querySelectorAll('[data-tplay]').forEach(b => b.onclick = () => openTestFixture(comp, b.dataset.tplay));
