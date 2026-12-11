@@ -992,16 +992,10 @@ body.no-scroll { overflow: hidden; }
 .cr-card { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
 
 /* player card: season by season */
-.sc-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 20px; }
-.sc-chart { display: grid; gap: 5px; min-width: 0; }
-.sc-h { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
-.sc-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) 36px; align-items: center; gap: 8px; font-size: 13px; }
-.sc-l { font-family: var(--mono); color: var(--muted); }
-.sc-track { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; }
-.sc-bar { display: block; height: 100%; border-radius: 5px; }
-.sc-bar.runs { background: var(--accent); }
-.sc-bar.wkts { background: var(--teal); }
-.sc-v { text-align: right; font-family: var(--mono); }
+.ps-sub { margin: 4px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.ps-sub ~ .ps-sub { margin-top: 12px; }
+.ps-seasons td, .ps-seasons th { white-space: nowrap; }
+.tm-acc .ps-recents { margin-top: 2px; }
 .l5-rec { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
 
 
