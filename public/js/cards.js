@@ -50,23 +50,21 @@ function seasonStatsFor(db, season) {
 }
 // Runs and wickets per season on the player card (oldest season first)
 const seasonAllCache = new Map();
-function seasonChartHTML(db, pid, seasons) {
-  const list = seasons.slice().reverse().map(x => {
+// Season by season: one row per season the player played, newest first (batting, then bowling)
+function seasonTablesHTML(db, pid, seasons) {
+  const list = seasons.map(x => {
     const key = `${x.key}|${x.ids.join(',')}|${db.matches.length}`;
     if (!seasonAllCache.has(key)) seasonAllCache.set(key, C.computeStats(db, new Set(x.ids)));
-    const a = (seasonAllCache.get(key)[pid] || {}).all || {};
-    return { x, mat: a.mat || 0, runs: a.runs || 0, wkts: a.wkts || 0 };
-  });
-  if (list.filter(r => r.mat).length < 2) return '';
-  const bars = (field, cls, unit) => {
-    const max = Math.max(1, ...list.map(r => r[field]));
-    return `<div class="sc-chart"><div class="sc-h">${unit} per season</div>${list.map(r => `<div class="sc-row">
-      <span class="sc-l" title="${esc(r.x.parts)}">${r.x.key === 'early' ? 'Early' : 'S' + r.x.key.slice(1)}</span>
-      <span class="sc-track"><span class="sc-bar ${cls}" style="width:${(r[field] * 100 / max).toFixed(1)}%"></span></span>
-      <span class="sc-v num">${r.mat ? r[field] : '<span class="muted">–</span>'}</span></div>`).join('')}</div>`;
-  };
-  return `<h3 style="margin-top:14px">Season by season</h3><div class="sc-wrap">${bars('runs', 'runs', 'Runs')}${bars('wkts', 'wkts', 'Wickets')}</div>
-    <p class="muted" style="font-size:12px;margin:6px 0 0">– = did not play that season. Pick a season above for the full numbers.</p>`;
+    return { x, s: (seasonAllCache.get(key)[pid] || {}).all };
+  }).filter(r => r.s && r.s.mat);
+  if (!list.length) return { n: 0, html: '<p class="muted" style="font-size:13px;margin:4px 0">No matches yet.</p>' };
+  const lab = r => `<td class="ps-lbl" title="${esc(r.x.parts)}">${r.x.key === 'early' ? 'Early' : 'S' + r.x.key.slice(1)}${r.x.current ? ' <span class="muted">(now)</span>' : ''}</td>`;
+  const bat = list.map(r => { const f = C.fmtStats(r.s); return `<tr>${lab(r)}<td>${f.mat}</td><td>${f.inn}</td><td><b>${f.runs}</b></td><td>${f.balls}</td><td>${f.hsText}</td><td>${f.avg}</td><td>${f.sr}</td><td>${f.thirties}/${f.fifties}</td><td>${f.f4}</td><td>${f.s6}</td></tr>`; }).join('');
+  const bowl = list.map(r => { const f = C.fmtStats(r.s); return `<tr>${lab(r)}<td>${f.overs}</td><td>${f.maidens}</td><td>${f.runsConceded}</td><td><b>${f.wkts}</b></td><td>${f.best}</td><td>${f.bowlAvg}</td><td>${f.econ}</td><td>${f.dots}</td></tr>`; }).join('');
+  return { n: list.length, html: `<h4 class="ps-sub">Batting</h4>
+    <div class="table-scroll"><table class="card ps-seasons"><thead><tr><th>Season</th><th>Mat</th><th>Inn</th><th>Runs</th><th>Balls</th><th>HS</th><th>Avg</th><th>SR</th><th>30/50</th><th>4s</th><th>6s</th></tr></thead><tbody>${bat}</tbody></table></div>
+    <h4 class="ps-sub">Bowling</h4>
+    <div class="table-scroll"><table class="card ps-seasons"><thead><tr><th>Season</th><th>Ov</th><th>M</th><th>R</th><th>W</th><th>Best</th><th>Avg</th><th>Econ</th><th>Dots</th></tr></thead><tbody>${bowl}</tbody></table></div>` };
 }
 function renderPlayers() {
   const db = state.db, pm = pmap();
@@ -620,6 +618,9 @@ function openPlayer(pid, opts) {
   const hasOld = !C.clubEra(state.db) || (season && season.key === 'early');       // in the club era the old Länderliga isn't shown on the player card
   const oldLbl = C.clubEra(state.db) ? 'Länderliga (old)' : 'Länderliga';
   const totrN = C.clubEra(db) ? (C.totrCounts(db)[pid] || 0) : 0;
+  // the sections are accordions; Batting and Bowling start open
+  if (!state.tmOpen) state.tmOpen = new Set(['honours']);
+  if (!state.pcOpened) { state.pcOpened = true; state.tmOpen.add('pc-bat'); state.tmOpen.add('pc-bowl'); }
   modalCard.innerHTML = `<div class="cc-kicker">${roleName} · ${p.type === 'pace' ? 'Pace' : 'Spin'} · BAT ${p.bat} · BOWL ${p.bowl}</div>
     <div class="name-row"><h2 style="margin:4px 0">${esc(p.name)}${formIcon(fm)}</h2><button class="link-btn" id="btn-rename">✏️ Rename</button></div>
     ${formLine}
@@ -635,15 +636,12 @@ function openPlayer(pid, opts) {
     ${teamHistoryHTML(pid)}
     <div class="ps-season"><select id="ps-season" aria-label="Season"><option value="all">All seasons</option>${seasons.map(x => `<option value="${x.key}" ${season && x.key === season.key ? 'selected' : ''}>${esc(x.label)}${x.current ? ' (now)' : ''}</option>`).join('')}</select>
       ${season ? `<span class="muted">${esc(season.parts)}</span>` : ''}</div>
-    <h3>Batting</h3>
-    <div class="table-scroll"><table class="card"><thead><tr><th></th><th>Mat</th><th>Inn</th><th>Runs</th><th>Balls</th><th>HS</th><th>Avg</th><th>SR</th><th>4s</th><th>6s</th><th>30/50</th></tr></thead><tbody>
-      ${row(season ? season.label : 'Career', st.all, 'all')}${showLiga ? row('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? row('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? row(oldLbl, st.league, 'league') : ''}</tbody></table></div>
-    <h3 style="margin-top:14px">Bowling</h3>
-    <div class="table-scroll"><table class="card"><thead><tr><th></th><th>Ov</th><th>M</th><th>R</th><th>W</th><th>Best</th><th>Avg</th><th>Econ</th><th>Dots</th></tr></thead><tbody>
-      ${brow(season ? season.label : 'Career', st.all, 'all')}${showLiga ? brow('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? brow('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? brow(oldLbl, st.league, 'league') : ''}</tbody></table></div>
-    ${season ? '' : seasonChartHTML(db, pid, seasons)}
-    <h3 style="margin-top:14px">Recent matches</h3>
-    <div class="ps-recents">${showLiga ? recentHTML('liga', 'Städteliga') : ''}${inSeason('cup') ? recentHTML('cup', 'Städtepokal') : ''}${hasOld && inSeason('league') ? recentHTML('league', oldLbl) : ''}</div>
+    ${acc('pc-bat', 'Batting', `${st.all.runs} runs · avg ${C.fmtStats(st.all).avg}`, `<div class="table-scroll"><table class="card"><thead><tr><th></th><th>Mat</th><th>Inn</th><th>Runs</th><th>Balls</th><th>HS</th><th>Avg</th><th>SR</th><th>4s</th><th>6s</th><th>30/50</th></tr></thead><tbody>
+      ${row(season ? season.label : 'Career', st.all, 'all')}${showLiga ? row('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? row('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? row(oldLbl, st.league, 'league') : ''}</tbody></table></div>`)}
+    ${acc('pc-bowl', 'Bowling', `${st.all.wkts} wkt${st.all.wkts === 1 ? '' : 's'} · econ ${C.fmtStats(st.all).econ}`, `<div class="table-scroll"><table class="card"><thead><tr><th></th><th>Ov</th><th>M</th><th>R</th><th>W</th><th>Best</th><th>Avg</th><th>Econ</th><th>Dots</th></tr></thead><tbody>
+      ${brow(season ? season.label : 'Career', st.all, 'all')}${showLiga ? brow('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? brow('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? brow(oldLbl, st.league, 'league') : ''}</tbody></table></div>`)}
+    ${season ? '' : (() => { const sb = seasonTablesHTML(db, pid, seasons); return acc('pc-seasons', 'Season by season', sb.n ? `${sb.n} season${sb.n === 1 ? '' : 's'}` : '', sb.html); })()}
+    ${acc('pc-recent', 'Recent matches', played.length ? `${played.length} match${played.length === 1 ? '' : 'es'}` : '', `<div class="ps-recents">${showLiga ? recentHTML('liga', 'Städteliga') : ''}${inSeason('cup') ? recentHTML('cup', 'Städtepokal') : ''}${hasOld && inSeason('league') ? recentHTML('league', oldLbl) : ''}</div>`)}
     <div style="margin-top:14px"><button class="primary" id="btn-close-modal">${state.modalBack ? '← Back' : 'Close'}</button></div>`;
   modal.hidden = false;
   modalCard.querySelectorAll('details[data-acc]').forEach(d => d.ontoggle = () => { if (d.open) state.tmOpen.add(d.dataset.acc); else state.tmOpen.delete(d.dataset.acc); });
