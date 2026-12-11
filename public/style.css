@@ -1089,24 +1089,3 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 @keyframes fv-pop { 30% { transform: scale(1.7); } 100% { transform: scale(1); } }
 @media (max-width: 760px) { .fv { max-width: 300px; } .dtable { height: 136px; } }
 
-/* ---------- Testliga ---------- */
-.tl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
-.tl-col { display: grid; gap: 10px; min-width: 0; }
-.tl-col h3 { margin: 0; }
-.tl-fx { display: grid; gap: 6px; padding: 12px; }
-.tl-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
-.tl-teams { display: grid; gap: 4px; }
-.tl-teams > .muted { font-size: 12px; }
-.tl-team { display: flex; align-items: baseline; gap: 6px; font-weight: 600; }
-.tl-team.won .plink { color: var(--accent); }
-.tl-seed { font-size: 12px; font-family: var(--mono); }
-.tl-res { font-size: 13px; line-height: 1.35; }
-.tl-fx .btn-row { margin: 2px 0 0; }
-.tl-past { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
-.tl-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
-.tl-group { padding: 14px; }
-.tl-group .standings { margin: 0; }
-.tl-gfx { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.tl-gfx .tl-fx { background: var(--bg); border: 1px solid var(--line, rgba(255,255,255,.08)); box-shadow: none; }
-.tl-grid.tl-ko { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 760px) { .tl-grid, .tl-grid.tl-ko, .tl-groups, .tl-gfx { grid-template-columns: 1fr; } }
