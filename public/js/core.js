@@ -88,8 +88,6 @@ function render() {
   else if (state.screen === 'superover') renderSuperOverBreak();
   else if (state.screen === 'result') renderResult();
   else if (state.screen === 'settings') renderSettings();
-  else if (state.screen === 'test') renderTestliga();
-  else if (state.screen === 'testbreak') renderTestBreak();
 }
 
 // ======================= TOSS =======================
@@ -146,7 +144,6 @@ const liveKey = () => `cricket-dice-live:${state.store === 'cloud' && state.prof
 function saveLive() {
   try {
     const m = state.match;
-    if (m && m.test) return;        // a Test is saved with the profile instead (any device can continue it)
     if (m && m.innings.length && !m.result) localStorage.setItem(liveKey(), JSON.stringify({ ctx: state.ctx, match: m, savedAt: Date.now() }));
     else localStorage.removeItem(liveKey());
   } catch (_) { /* storage unavailable: nothing to keep */ }
@@ -186,13 +183,6 @@ function beginInnings(battingIdx) {
 function advance() {
   const m = state.match, i = inn();
   saveLive();
-  if (m.test) {
-    if (i.done || m.result) { afterTestInnings(); return; }
-    render();
-    if (state.stumpsDue) { const d = state.stumpsDue; state.stumpsDue = null; showStumps(d); return; }
-    if (E.needsBowler(m)) openBowlerPicker();
-    return;
-  }
   if (i.done) {
     state.screen = m.result ? 'result' : m.innings.length === 1 ? 'break' : 'superover';
     if (state.screen === 'result' && state.ctx && !state.ctx.recorded) {
@@ -235,7 +225,7 @@ function playBall() {
   state.preview = false;
   if (viewMode() !== 'needle') prepareView(state.last);
 
-  if (state.quick) { if (m.test) afterTestBall(ev); advance(); ach.forEach(pushBanner); return; }
+  if (state.quick) { advance(); ach.forEach(pushBanner); return; }
 
   state.busy = true;
   const box = document.getElementById('delivery');
@@ -244,7 +234,6 @@ function playBall() {
   state.skipAnim = false;
   (viewMode() === 'needle' ? animateNeedle(box, ev, state.last.pos) : animateView(box, state.last)).then(() => {
     state.busy = false;
-    if (state.match.test) afterTestBall(ev);
     state.fresh = true;            // the result's stamp, pop, shake or burst plays once, right after the ball
     advance();
     state.fresh = false;
@@ -270,7 +259,6 @@ function autoPlay(untilEndOfInnings) {
     state.overSum = null;
     const I0 = inn();
     const ev = E.bowlBall(m, batMode, bowlPlan);
-    if (m.test) afterTestBall(ev);
     achs.push(...ballBanners(ev, I0));
     last = { ev, pos: needlePos(ev), batMode, bowlPlan };
     if (!untilEndOfInnings && ev.endOfOver) { if (!inn().done) makeOverSummary(ev); break; }

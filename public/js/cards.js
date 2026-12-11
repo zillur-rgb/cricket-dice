@@ -4,7 +4,7 @@
 'use strict';
 // ======================= SCORECARD (saved match) =======================
 function openMatchCard(id, opts) {
-  const m = state.db.matches.find(x => x.id === id) || C.findTestCard(state.db, id);
+  const m = state.db.matches.find(x => x.id === id);
   if (!m) return;
   const back = opts && opts.back ? opts.back : null;
   const pm = pmap(), kind = m.comp;
@@ -537,7 +537,7 @@ function openTeam(kind, id) {
 }
 // Team card sections fold open and shut; the ones you opened stay open for the next card
 function acc(key, title, hint, body) {
-  if (!state.tmOpen) state.tmOpen = new Set(['honours', 'pc-oneday']);
+  if (!state.tmOpen) state.tmOpen = new Set(['honours']);
   return `<details class="tm-acc" data-acc="${key}" ${state.tmOpen.has(key) ? 'open' : ''}><summary><span class="tm-acc-t">${title}</span><span class="tm-acc-hint">${hint || ''}</span></summary><div class="tm-acc-body">${body}</div></details>`;
 }
 function honoursHint(h) {
@@ -633,7 +633,6 @@ function openPlayer(pid, opts) {
     <p class="muted" style="margin:0 0 12px;font-size:14px">${C.clubEra(state.db) ? `Club: <b>${esc(tname('cup', p.city))}</b>${hasOld ? ` · Länderliga (old): ${p.state ? esc(tname('league', p.state)) : '–'}` : ''}` : `Städtepokal: ${esc(tname('cup', p.city))} · Länderliga: ${p.state ? esc(tname('league', p.state)) : 'not in a state squad'}`}<br>
       Player of the match: <b>${(db.stats[pid] || st0).all ? (db.stats[pid] || st0).all.motm : 0}</b> · Player of the series: <b>${(db.stats[pid] || st0).all ? (db.stats[pid] || st0).all.pos : 0}</b>${seriesTitles(pid)}${C.clubEra(db) ? ` · Team of the Round: <b>${totrN}</b>` : ''}</p>
     ${teamHistoryHTML(pid)}
-    ${acc('pc-oneday', 'One-day', 'Städteliga + Städtepokal', `
     <div class="ps-season"><select id="ps-season" aria-label="Season"><option value="all">All seasons</option>${seasons.map(x => `<option value="${x.key}" ${season && x.key === season.key ? 'selected' : ''}>${esc(x.label)}${x.current ? ' (now)' : ''}</option>`).join('')}</select>
       ${season ? `<span class="muted">${esc(season.parts)}</span>` : ''}</div>
     <h3>Batting</h3>
@@ -641,8 +640,7 @@ function openPlayer(pid, opts) {
       ${row(season ? season.label : 'Career', st.all, 'all')}${showLiga ? row('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? row('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? row(oldLbl, st.league, 'league') : ''}</tbody></table></div>
     <h3 style="margin-top:14px">Bowling</h3>
     <div class="table-scroll"><table class="card"><thead><tr><th></th><th>Ov</th><th>M</th><th>R</th><th>W</th><th>Best</th><th>Avg</th><th>Econ</th><th>Dots</th></tr></thead><tbody>
-      ${brow(season ? season.label : 'Career', st.all, 'all')}${showLiga ? brow('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? brow('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? brow(oldLbl, st.league, 'league') : ''}</tbody></table></div>`)}
-    ${acc('pc-test', 'Test', 'Testliga', testStatsHTML(pid))}
+      ${brow(season ? season.label : 'Career', st.all, 'all')}${showLiga ? brow('Städteliga', st.liga, 'liga') : ''}${inSeason('cup') ? brow('Städtepokal', st.cup, 'cup') : ''}${hasOld && inSeason('league') ? brow(oldLbl, st.league, 'league') : ''}</tbody></table></div>
     ${season ? '' : seasonChartHTML(db, pid, seasons)}
     <h3 style="margin-top:14px">Recent matches</h3>
     <div class="ps-recents">${showLiga ? recentHTML('liga', 'Städteliga') : ''}${inSeason('cup') ? recentHTML('cup', 'Städtepokal') : ''}${hasOld && inSeason('league') ? recentHTML('league', oldLbl) : ''}</div>

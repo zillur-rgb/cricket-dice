@@ -62,7 +62,7 @@ function cabinetHTML() {
 
 function renderHistory() {
   const db = state.db, pm = pmap();
-  const comps = db.competitions.filter(c => c.kind !== 'test').slice().reverse();
+  const comps = db.competitions.slice().reverse();
   const all = Object.entries(db.stats).map(([pid, s]) => ({ pid, s: s.all }));
   // single-match records
   let hs = null, bb = null;
@@ -72,7 +72,7 @@ function renderHistory() {
   }
   const mostR = all.slice().sort((a, b) => b.s.runs - a.s.runs)[0], mostW = all.slice().sort((a, b) => b.s.wkts - a.s.wkts)[0];
   const champs = {};
-  for (const c of db.competitions.filter(c => c.status === 'complete' && c.kind !== 'test')) champs[c.summary.champion] = (champs[c.summary.champion] || 0) + 1;
+  for (const c of db.competitions.filter(c => c.status === 'complete')) champs[c.summary.champion] = (champs[c.summary.champion] || 0) + 1;
   const rec = (label, val, sub, pid, mid) => `<div class="rec"><div class="cc-kicker">${label}</div><div class="rec-val">${val}</div><div class="muted" style="font-size:13px">${pid ? `<button class="plink" data-player="${pid}">${esc(pm[pid].name)}</button>` : ''}${sub ? ' · ' + sub : ''}${mid ? ` · <button class="plink" data-match="${mid}">scorecard</button>` : ''}</div></div>`;
   const card = c => {
     if (c.status !== 'complete') {

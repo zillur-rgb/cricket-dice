@@ -56,7 +56,6 @@ function renderPlay() {
       onOk: () => autoPlay(true),
     });
   });
-  if (isTest()) bindTestButtons();
   app.querySelectorAll('.js-quick').forEach(q => q.onchange = () => { state.quick = q.checked; app.querySelectorAll('.js-quick').forEach(x => { x.checked = q.checked; }); });
   bindPlayerLinks(app);
   const i = inn();
@@ -112,7 +111,7 @@ function mobileLiveHTML() {
       ${plans}
       <button class="primary bowl-btn" data-act="bowl">Bowl</button>
       <div class="ml-last">${last}</div>
-      ${isTest() ? testButtonsHTML(true) : '<div class="ml-small"><button class="secondary" data-act="auto-over">Auto over</button><button class="secondary" data-act="auto-inn">Sim inns</button></div>'}
+      <div class="ml-small"><button class="secondary" data-act="auto-over">Auto over</button><button class="secondary" data-act="auto-inn">Sim inns</button></div>
     </div>
     <div class="ml-right">
       <div class="ml-label">At the crease</div>
@@ -153,7 +152,6 @@ function overSummaryHTML() {
 }
 
 function scoreboardHTML() {
-  if (isTest()) return testScoreboardHTML();
   const m = state.match, i = inn(), t = team(i.bat), bt = team(i.bowl);
   const phase = E.phaseOf(m, i);
   const crr = E.runRate(i.runs, i.balls);
@@ -312,10 +310,10 @@ function actionsHTML() {
   return `<div class="panel controls actions">
     ${auto}
     <button class="primary bowl-btn" id="btn-bowl" data-act="bowl">Bowl <small class="key-hint">␣</small></button>
-    ${isTest() ? testButtonsHTML(false) : `<div class="action-row two">
+    <div class="action-row two">
       <button class="secondary" id="btn-auto-over" data-act="auto-over" title="The computer plays the rest of this over">Auto over</button>
       <button class="secondary" id="btn-auto-inn" data-act="auto-inn" title="Simulate to the end of the innings">Sim innings</button>
-    </div>`}
+    </div>
     <label class="toggle"><input type="checkbox" id="quick" class="js-quick" ${state.quick ? 'checked' : ''}> Quick mode (skip the animation)</label>
   </div>`;
 }
@@ -555,8 +553,8 @@ function renderResult() {
   app.innerHTML = `<section>
     <div class="result-hero">
       <div class="trophy">${tie ? '🤝' : '🏆'}</div>
-      <h1>${m.test && r.draw ? 'Match drawn' : tie ? 'It\'s a tie!' : `${esc(w.name)} win!`}</h1>
-      <h2 class="muted">${esc(r.text)}</h2>${m.test && tie ? testResultExtra() : ''}
+      <h1>${tie ? 'It\'s a tie!' : `${esc(w.name)} win!`}</h1>
+      <h2 class="muted">${esc(r.text)}</h2>
       ${awardsHTML()}
       ${state.ctx ? (() => { const f = fixtureById(state.ctx); const dbm = f && f.matchId ? state.db.matches.find(x => x.id === f.matchId) : null; return dbm ? `<div class="result-report">${reportHTML(dbm)}</div>` : ''; })() : ''}
       ${state.ctx ? `<p class="muted" style="margin:0">${esc(state.saveMsg)}</p>
@@ -571,7 +569,7 @@ function renderResult() {
   </section>`;
   bindPlayerLinks();
   if (state.ctx) {
-    document.getElementById('btn-back-comp').onclick = () => { const k = compById(state.ctx.compId).kind; state.match = null; state.ctx = null; if (k === 'test') { state.screen = 'test'; render(); } else openComp(k); };
+    document.getElementById('btn-back-comp').onclick = () => { const k = compById(state.ctx.compId).kind; state.match = null; state.ctx = null; openComp(k); };
     return;
   }
 }

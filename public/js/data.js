@@ -25,7 +25,6 @@ function openRules() {
       <li><b>Pitch</b>: flat roads help batters, green tops help pacers, dusty turners help spinners.</li>
       <li><b>Super Over</b>: a match can't end tied. If the scores are level, each team bats one over with its 3 best batters (2 wickets and they're out); the team that batted second goes first. Still level? Another Super Over. Super Over figures don't count in player stats.</li>
       <li><b>Last man stands</b> (league and cup): when everyone else is out, the last batter bats on alone and always keeps the strike. The innings ends when every batter is out.</li>
-      <li><b>Testliga</b>: Test matches between the 8 best-ranked clubs, knockout. Five days of 16 overs, up to four innings, follow-on with a lead of 60, declare any time; a drawn knockout Test goes to the side with the first-innings lead. Leave a Test any time: it's saved after every over and can be continued on any device. Tests have their own numbers on the player card and don't count for anything else.</li>
       <li><b>From Season 5: 24 clubs</b>: Wiesbaden, Jena and Braunschweig join after Season 4. 24 clubs of 5 players; Städteliga in three divisions of 8, Städtepokal in 6 groups of 4 (top 2 and the 4 best thirds reach the Round of 16). Both 8 overs. All 5 bowl: the two openers one over each, the other three two overs each, the 2nd over −35 bowling. Städtepokal batters retire not out after 16 balls. With 5 batters a wicket is a bit less likely on each ball (× 0.72), so all-outs stay about as rare as before. Players not drafted are reserves until a club picks them.</li>
       <li><b>Ratings every 4 seasons</b>: after Season 4, 8, 12 … each player's BAT and BOWL move by up to ±7, by how they played over those 4 seasons compared with what their rating promised.</li>
       <li><b>City clubs</b> (until Season 4): 21 clubs of 6 players (Dresden joined as the 21st). Every club plays both competitions with the same squad: the <b>Städteliga</b> (three divisions of 7, one club rests each round; the top of each table is champion, with no semifinals or final (seasons before this change still had them); 2 up, 2 down by the table) and the <b>Städtepokal</b> (7 groups of 3; the top 2 of each group and the 2 best third-placed clubs reach the Round of 16, then quarterfinals, semifinals and the final). Both competitions are one season: the draft opens when both are finished. Seasons started before Dresden joined keep their old format (18 clubs in divisions of 6, 20 in the cup).</li>
@@ -558,14 +557,19 @@ function downloadHistory() {
 
 // One-off fixes when a history is opened: format upgrades, fixed player renames, rating updates
 function applyFixes(db) {
-  let changed = !!(C.migrate(db) | C.refreshEmptyOldSeason(db) | C.upgradeLeaguePlayoffs(db));
+  // the Testliga is gone: its seasons (Tests, scorecards and Test numbers) are deleted from the history
+  const tests = (db.competitions || []).filter(c => c.kind === 'test');
+  if (tests.length) {
+    for (const c of tests) db.competitions.splice(db.competitions.indexOf(c), 1);
+    state.pendingDeletes = (state.pendingDeletes || []).concat(tests.map(c => c.id));
+    db.stats = C.computeStats(db);
+  }
+  let changed = !!tests.length;
+  changed = !!(C.migrate(db) | C.refreshEmptyOldSeason(db) | C.upgradeLeaguePlayoffs(db)) || changed;
   if (C.expandTo24(db)) changed = true;
   const r = C.applyRenames(db);
   if (r) { changed = true; if (state.savedIds) for (const id of r.matches) state.savedIds.delete(id); }
   if (ratingsAfterSeason(db)) changed = true;
-  // the old knockout Testliga is wiped: the Testliga starts again with two groups of four
-  const gone = C.resetOldTestligas(db);
-  if (gone.length) { changed = true; state.pendingDeletes = (state.pendingDeletes || []).concat(gone); }
   return changed;
 }
 // a finished club season (from Season 5 on) moves the ratings; say so once
@@ -626,13 +630,12 @@ function storeBanner() {
 // ======================= NAV & LOOKUPS =======================
 function navKey() {
   if (state.screen === 'comp' || state.screen === 'transfers') return state.compKind;
-  if (['setup', 'toss', 'play', 'break', 'result', 'testbreak'].includes(state.screen)) return state.ctx ? compById(state.ctx.compId).kind : 'friendly';
+  if (['setup', 'toss', 'play', 'break', 'result'].includes(state.screen)) return state.ctx ? compById(state.ctx.compId).kind : 'friendly';
   return state.screen;
 }
 document.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
   if (!state.db) return;
   const k = b.dataset.nav;
-  if (isTest()) { leaveTest(); modal.hidden = true; }     // a Test is saved and can be continued later
   if (k === 'league' || k === 'cup' || k === 'liga') openComp(k);
   else { state.screen = k; render(); }
 });
