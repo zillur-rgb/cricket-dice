@@ -9,6 +9,7 @@
 //
 // GET  /api/db?part=profiles                    → { storage:'mongo', profiles:[{id,name}], legacy }
 // GET  /api/db?part=core      (x-profile, x-pin) → { meta, competitions, stats, matchCount } or { empty:true }
+// GET  /api/db?part=rev       (same)            → { rev }   (the number of the latest save)
 // GET  /api/db?part=matches&skip=&limit= (same)  → { matches }
 // POST /api/db?action=create-profile  { name, pin, claimLegacy, legacyPasscode }
 // POST /api/db?action=login           { profile, pin }
@@ -110,6 +111,11 @@ async function handle(db, req, env) {
   const P = prof._id;
 
   if (method === 'GET') {
+    // the number of the latest save, so a device can tell whether another one saved since
+    if (q.part === 'rev') {
+      const m = await db.collection('meta').findOne({ _id: 'meta:' + P }, { projection: { rev: 1 } });
+      return { status: 200, body: { rev: m ? m.rev || 0 : 0 } };
+    }
     if (q.part === 'matches') {
       const skip = Math.max(0, parseInt(q.skip, 10) || 0);
       const limit = Math.min(PAGE_MAX, Math.max(1, parseInt(q.limit, 10) || 300));
