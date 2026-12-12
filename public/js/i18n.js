@@ -82,7 +82,7 @@ const I18N = (() => {
     "Set both captains' plans, then bowl.": ['Lege die Pläne beider Kapitäne fest, dann bowle.', 'দুই অধিনায়কের পরিকল্পনা ঠিক করে বল করুন।'],
     'Fall of wickets': ['Wicketfälle', 'উইকেট পতন'], 'Partnerships': ['Partnerschaften', 'জুটি'], 'not out': ['nicht aus', 'নট আউট'], 'Extras': ['Extras', 'অতিরিক্ত'],
     'Innings break': ['Inningspause', 'ইনিংস বিরতি'], 'Super Over': ['Super Over', 'সুপার ওভার'], 'Last man stands': ['Der Letzte bleibt stehen', 'শেষ ব্যাটার একাই'],
-    'Max 2 ov each': ['Max. 2 Ov je Bowler', 'প্রত্যেকে সর্বোচ্চ ২ ওভার'], '· suggested': ['· empfohlen', '· প্রস্তাবিত'], 'Who bowls?': ['Wer bowlt?', 'কে বল করবেন?'],
+    'Max 2 ov each': ['Max. 2 Ov je Bowler', 'প্রত্যেকে সর্বোচ্চ ২ ওভার'], 'Who bowls?': ['Wer bowlt?', 'কে বল করবেন?'],
     'Result': ['Ergebnis', 'ফলাফল'], 'Next match →': ['Nächstes Spiel →', 'পরের ম্যাচ →'], 'Play again': ['Nochmal spielen', 'আবার খেলুন'],
     // rules box
     'How you play': ['So spielst du', 'কীভাবে খেলবেন'], 'Why not a plain 1–6 die?': ['Warum kein einfacher 1–6-Würfel?', 'সাধারণ ১–৬ ডাইস কেন নয়?'], 'Outcome': ['Ergebnis', 'ফল'],

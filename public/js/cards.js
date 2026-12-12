@@ -58,7 +58,16 @@ function seasonTablesHTML(db, pid, seasons) {
     return { x, s: (seasonAllCache.get(key)[pid] || {}).all };
   }).filter(r => r.s && r.s.mat);
   if (!list.length) return { n: 0, html: '<p class="muted" style="font-size:13px;margin:4px 0">No matches yet.</p>' };
-  const lab = r => `<td class="ps-lbl" title="${esc(r.x.parts)}">${r.x.key === 'early' ? 'Early' : 'S' + r.x.key.slice(1)}${r.x.current ? ' <span class="muted">(now)</span>' : ''}</td>`;
+  // the club (or clubs, in the early days) the player played for that season
+  const teamsIn = x => {
+    const seen = new Map();
+    for (const comp of db.competitions.filter(k => x.ids.includes(k.id))) {
+      const t = C.squadsFor(db, comp).find(y => y.players.includes(pid));
+      if (t && !seen.has(t.name)) seen.set(t.name, t.color);
+    }
+    return [...seen].map(([name, color]) => `<span class="ps-team"><span class="dot" style="background:${color}"></span>${esc(name)}</span>`).join(' ');
+  };
+  const lab = r => `<td class="ps-lbl" title="${esc(r.x.parts)}">${r.x.key === 'early' ? 'Early' : 'S' + r.x.key.slice(1)}${r.x.current ? ' <span class="muted">(now)</span>' : ''} ${teamsIn(r.x)}</td>`;
   const bat = list.map(r => { const f = C.fmtStats(r.s); return `<tr>${lab(r)}<td>${f.mat}</td><td>${f.inn}</td><td><b>${f.runs}</b></td><td>${f.balls}</td><td>${f.hsText}</td><td>${f.avg}</td><td>${f.sr}</td><td>${f.thirties}/${f.fifties}</td><td>${f.f4}</td><td>${f.s6}</td></tr>`; }).join('');
   const bowl = list.map(r => { const f = C.fmtStats(r.s); return `<tr>${lab(r)}<td>${f.overs}</td><td>${f.maidens}</td><td>${f.runsConceded}</td><td><b>${f.wkts}</b></td><td>${f.best}</td><td>${f.bowlAvg}</td><td>${f.econ}</td><td>${f.dots}</td></tr>`; }).join('');
   return { n: list.length, html: `<h4 class="ps-sub">Batting</h4>

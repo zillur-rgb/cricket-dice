@@ -153,7 +153,24 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
 }
 // going to the background (or another app): put the match in progress online, so another device can carry it on
-document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(true); else if (liveMatchInProgress()) shareLive(true); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncNow(true); pullIfNewer(); } else if (liveMatchInProgress()) shareLive(true); });
+// Back in the app (a phone keeps it open in the background, a computer keeps the tab): if another device
+// saved since this one loaded, load the profile again, so a match played on the other device can be resumed here
+let pulling = false;
+async function pullIfNewer() {
+  if (pulling || state.store !== 'cloud' || !state.profile || !state.db || state.unsynced || state.busy || liveSync.busy || navigator.onLine === false) return;
+  pulling = true;
+  try {
+    const { res, j } = await api('api/db?part=rev');
+    if (!res.ok || !j || typeof j.rev !== 'number' || j.rev === (state.db.rev || 0)) return;
+    const playing = ['play', 'break', 'superover'].includes(state.screen);
+    modal.hidden = true;
+    if (await openProfile()) {
+      if (liveMatchInProgress() && playing) resumeLive();
+      showToast('Up to date with your other device');
+    }
+  } catch (_) { /* offline: try again next time */ } finally { pulling = false; }
+}
 setInterval(() => syncNow(true), 30000);
 
 async function boot() {
@@ -234,6 +251,11 @@ async function openProfile() {
       // this device has results that never reached the database: keep them and upload them now
       useOfflineCopy(copy);
       db = state.db;
+      // ...and a match in progress saved from another device since, if it is newer than this device's
+      for (const oc of j.competitions || []) {
+        const mine = oc.live && db.competitions.find(c => c.id === oc.id);
+        if (mine && (!mine.live || (oc.live.savedAt || 0) > (mine.live.savedAt || 0))) mine.live = oc.live;
+      }
       // ...but if this device's copy is missing saved matches, take them from the database too
       if (!j.empty && (j.matchCount || 0) > db.matches.filter(m => state.savedIds.has(m.id)).length) {
         const online = await fetchAllMatches(j.matchCount);

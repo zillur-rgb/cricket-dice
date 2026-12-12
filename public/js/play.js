@@ -430,7 +430,6 @@ function scorecardHTML(k) {
 function openBowlerPicker() {
   const m = state.match, i = inn();
   const opts = E.eligibleBowlers(m);
-  const suggested = E.cpuChooseBowler(m);
   const overNo = Math.floor(i.balls / 6) + 1;
   const bt = team(i.bowl);
   modalCard.innerHTML = `${overSummaryHTML()}<h2>${teamDot(bt)} ${esc(bt.name)}: over ${overNo}</h2>
@@ -440,7 +439,7 @@ function openBowlerPicker() {
       const fig = s ? `${oversFig(s.balls)}-${s.maidens}-${s.runs}-${s.wkts} · econ ${(s.runs * 6 / s.balls).toFixed(1)}` : 'yet to bowl';
       const pid = b.pid;
       return `<div class="bo-row"><button class="bowler-opt" data-b="${b.idx}">
-        <span class="bn">${esc(b.name)}${formIcon(b.form)}${state.match.secondOverPenalty && b.overs >= 1 && !inn().superOver ? ` <span class="muted" style="font-weight:400">· 2nd over: skill ${Math.max(5, b.bowl - state.match.secondOverPenalty)}</span>` : ''}${b.idx === suggested ? ' <span class="muted" style="font-weight:400">· suggested</span>' : ''}</span>
+        <span class="bn">${esc(b.name)}${formIcon(b.form)}${state.match.secondOverPenalty && b.overs >= 1 && !inn().superOver ? ` <span class="muted" style="font-weight:400">· 2nd over: skill ${Math.max(5, b.bowl - state.match.secondOverPenalty)}</span>` : ''}</span>
         <span class="type-pill ${b.type || ''}">${b.type || 'part-time'}</span>
         <span class="bm">Skill ${b.bowl} · ${fig} · ${E.capOf(m, b) - b.overs} over${E.capOf(m, b) - b.overs === 1 ? '' : 's'} left${b.maxOvers === 1 ? ' (opener)' : ''}</span>
       </button>${pid && pmap()[pid] ? `<button class="bo-stats" data-pstats="${pid}" aria-label="Stats of ${esc(b.name)}">Stats</button>` : ''}</div>`;
