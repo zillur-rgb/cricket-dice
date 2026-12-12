@@ -1786,6 +1786,7 @@
     const { summary, result } = summarize(db, comp, f, match, mode);
     db.matches.push(summary);
     f.matchId = summary.id; f.result = result;
+    if (comp.live && comp.live.fixtureId === fixtureId) comp.live = null;      // the match in progress kept for other devices
     advanceStages(db, comp);
     db.stats = computeStats(db);
     return summary;
