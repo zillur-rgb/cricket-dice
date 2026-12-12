@@ -141,9 +141,19 @@ window.addEventListener('online', () => syncNow(true));
 document.addEventListener('click', e => { if (e.target && e.target.id === 'btn-sync-now') { e.preventDefault(); syncNow(false); } });
 // Keep the app's files on the device so the site also opens without internet
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // look for a new version on start and whenever the app comes back to the front (phones keep it open for days)
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {}));
+  // a new version has taken over: load it, unless a match is being played (it updates the next time the app opens)
+  let hadSW = !!navigator.serviceWorker.controller, reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadSW && !reloading && !state.match) { reloading = true; location.reload(); }
+    hadSW = true;
+  });
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(true); });
+// going to the background (or another app): put the match in progress online, so another device can carry it on
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(true); else if (liveMatchInProgress()) shareLive(true); });
 setInterval(() => syncNow(true), 30000);
 
 async function boot() {

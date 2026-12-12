@@ -139,7 +139,10 @@ function renderToss() {
   }
 }
 
-// ---------- Unfinished matches survive a reload (kept on this device) ----------
+// ---------- Unfinished matches survive a reload, on this device and on the others ----------
+// Kept on this device after every ball, and with its competition (comp.live) online after every over
+// (and when the app goes to the background), so the match can be carried on from another device.
+// comp.live is removed when the match is recorded (recordMatch).
 const liveKey = () => `cricket-dice-live:${state.store === 'cloud' && state.profile ? state.profile.id : 'local'}`;
 function saveLive() {
   try {
@@ -147,10 +150,49 @@ function saveLive() {
     if (m && m.innings.length && !m.result) localStorage.setItem(liveKey(), JSON.stringify({ ctx: state.ctx, match: m, savedAt: Date.now() }));
     else localStorage.removeItem(liveKey());
   } catch (_) { /* storage unavailable: nothing to keep */ }
+  shareLive(false);
+}
+const liveSync = { key: null, busy: false, again: false };
+// the copy kept online leaves out each ball's odds (only needed for the needle of the last ball)
+const liveCopy = m => JSON.parse(JSON.stringify(m, (k, v) => (k === 'probs' ? undefined : v)));
+function shareLive(force) {
+  const m = state.match, ctx = state.ctx;
+  const comp = ctx && state.db ? state.db.competitions.find(c => c.id === ctx.compId) : null;
+  if (!comp) return;
+  if (m && m.innings.length && !m.result) {
+    const I = m.innings[m.innings.length - 1];
+    const key = `${ctx.fixtureId}:${m.innings.length}:${Math.floor(I.balls / 6)}:${I.done ? 1 : 0}`;
+    if (!force && key === liveSync.key) return;          // online once an over (and at each innings change)
+    liveSync.key = key;
+    comp.live = { fixtureId: ctx.fixtureId, match: liveCopy(m), savedAt: Date.now() };
+    pushLive();
+  } else if (comp.live && comp.live.fixtureId === ctx.fixtureId) { comp.live = null; liveSync.key = null; }   // goes online with the result
+}
+function pushLive() {
+  if (state.store !== 'cloud' || !state.profile) return;
+  if (liveSync.busy) { liveSync.again = true; return; }
+  liveSync.busy = true;
+  saveCloud({ quiet: true }).catch(() => {}).finally(() => {
+    liveSync.busy = false;
+    if (liveSync.again) { liveSync.again = false; pushLive(); }
+  });
 }
 function restoreLive() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(liveKey()) || 'null'); } catch (_) { saved = null; }
+  if (saved && saved.ctx) {      // this device's copy only counts while its fixture is still open
+    const c0 = state.db.competitions.find(c => c.id === saved.ctx.compId), f0 = c0 && c0.fixtures.find(x => x.id === saved.ctx.fixtureId);
+    if (!f0 || f0.result || !saved.match || saved.match.result) { saved = null; try { localStorage.removeItem(liveKey()); } catch (_) { /* ignore */ } }
+  }
+  // a match carried on from another device: take whichever copy was saved last
+  for (const comp of state.db.competitions) {
+    const L = comp.live;
+    if (!L || !L.match || comp.status === 'complete') continue;
+    const f = comp.fixtures.find(x => x.id === L.fixtureId);
+    if (!f || f.result) { comp.live = null; continue; }
+    if (!saved || !saved.match || !saved.ctx || (L.savedAt || 0) > (saved.savedAt || 0)) saved = { ctx: { compId: comp.id, fixtureId: f.id }, match: L.match, savedAt: L.savedAt };
+  }
+  liveSync.key = null;
   if (!saved || !saved.match || saved.match.result || !saved.ctx) return;      // friendlies are gone: an old one isn't restored
   if (saved.ctx) {
     const comp = state.db.competitions.find(c => c.id === saved.ctx.compId);
