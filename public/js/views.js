@@ -1,6 +1,7 @@
 /* Cricket Dice UI: the other ways to show a ball. Settings → Playing view picks one:
    the needle (play.js), two dice, or the field from above. In every view the engine rolls the
-   result first from the same odds; the view only shows it. A tap on the picture skips the animation. */
+   result first from the same odds; the view only shows it. A tap on the picture bowls the next ball,
+   and during a ball it skips the animation. */
 'use strict';
 
 const viewMode = () => (SETTINGS.view === 'dice' || SETTINGS.view === 'field') ? SETTINGS.view : 'needle';
@@ -31,16 +32,15 @@ function diceFor(k) {
 }
 const cubeHTML = v => `<div class="cube" style="transform:rotateX(${DICE_ROT[v][0]}deg) rotateY(${DICE_ROT[v][1]}deg)">${[1, 2, 3, 4, 5, 6].map(n =>
   `<div class="face f${n}">${DICE_PIPS[n].map(c => `<i style="grid-area:${Math.ceil(c / 3)}/${(c - 1) % 3 + 1}"></i>`).join('')}</div>`).join('')}</div>`;
+// only the table with the two dice (and their total after a roll): no legend or captions under it
 function diceHTML(L, animating) {
   const pair = (L && L.dice) || state.lastDice || [3, 4];
   const k = L && !animating && L.dice ? viewKey(L.ev) : null;
   const pos = (L && L.dicePos) || [{ x: 36, y: 34 }, { x: 58, y: 40 }];
   const dice = [0, 1].map(i => `<div class="die" id="die${i}" style="left:${pos[i].x}%;top:${pos[i].y}%"><div class="dshadow"></div>${cubeHTML(pair[i])}</div>`).join('');
   const sum = k !== null && !animating ? `<div class="dsum">${pair[0]} + ${pair[1]} = ${pair[0] + pair[1]}</div>` : '';
-  const legend = DICE_ORDER.map(o => `<span class="${o === k ? 'on' : ''}"><b class="seg-${o}">${o === '0' ? '·' : o}</b>${DICE_SUMS[o].join(' · ')}</span>`).join('');
   const shake = state.fresh && k === 'W' ? ' shake' : '';
-  return `<div class="view-wrap dice-view${shake}" title="Tap to skip"><div class="dtable${L && !L.dice && !animating && L.ev ? ' idle' : ''}">${dice}${sum}</div>
-    <div class="dlegend">${legend}</div></div>`;
+  return `<div class="view-wrap dice-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}"><div class="dtable${L && !L.dice && !animating && L.ev ? ' idle' : ''}">${dice}${sum}</div></div>`;
 }
 function animateDice(box, L) {
   const pair = L.dice;

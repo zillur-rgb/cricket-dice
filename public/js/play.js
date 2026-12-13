@@ -5,6 +5,19 @@
 // ======================= PLAY SCREEN =======================
 // In Länderliga/Städtepokal matches both captains' plans are decided automatically
 const autoPlans = () => !!state.ctx;
+// a ball is bowled by tapping its picture: the hints for that, in the other languages (the rest are in i18n.js)
+if (typeof I18N !== 'undefined') {
+  Object.assign(I18N.de.w, {
+    'The captains have set their plans. Tap the bar to bowl.': 'Die Kapitäne haben ihre Pläne gemacht. Tippe auf den Balken, um zu bowlen.',
+    'Set both captains\' plans, then tap the bar to bowl.': 'Lege die Pläne beider Kapitäne fest und tippe dann auf den Balken.',
+    'Tap to bowl': 'Tippen zum Bowlen',
+  });
+  Object.assign(I18N.bn.w, {
+    'The captains have set their plans. Tap the bar to bowl.': 'অধিনায়কেরা পরিকল্পনা ঠিক করেছেন। বল করতে বারে ট্যাপ করুন।',
+    'Set both captains\' plans, then tap the bar to bowl.': 'দুই অধিনায়কের পরিকল্পনা ঠিক করে বারে ট্যাপ করুন।',
+    'Tap to bowl': 'বল করতে ট্যাপ করুন',
+  });
+}
 function decidePlans() {
   if (!autoPlans()) return;
   const m = state.match, i = inn();
@@ -23,7 +36,7 @@ function renderPlay() {
     <div class="col col-main">
       <div class="o-1">${scoreboardHTML()}</div>
       <div class="o-live">${mobileLiveHTML()}</div>
-      <div class="o-2 panel delivery" id="delivery">${deliveryInner(false)}</div>
+      <div class="o-2 panel delivery" id="delivery" style="cursor:pointer">${deliveryInner(false)}</div>
       ${autoPlans() ? '' : `<div class="o-4">${plansHTML()}</div>`}
       <div class="o-5">${playersHTML()}</div>
       <div class="o-6">${bowlingFiguresHTML()}</div>
@@ -39,11 +52,14 @@ function renderPlay() {
 
   app.querySelectorAll('[data-bat]').forEach(b => b.onclick = () => { state.bat = b.dataset.bat; state.preview = true; renderPlay(); });
   app.querySelectorAll('[data-bowl]').forEach(b => b.onclick = () => { state.bowl = b.dataset.bowl; state.preview = true; renderPlay(); });
-  // the Bowl / Auto over / Sim innings buttons exist twice: side column (desktop) and quick panel (phone)
-  app.querySelectorAll('[data-act=bowl]').forEach(b => b.onclick = playBall);
-  // in the field view a tap on the field bowls the ball, like the Bowl button (during a ball it skips the animation)
+  // a tap on the ball's picture (needle, dice or field) bowls the next ball; during a ball it skips the animation
   const dl = document.getElementById('delivery');
-  if (dl) dl.onclick = () => { if (viewMode() === 'field' && !state.busy) playBall(); };
+  if (dl) dl.onclick = () => {
+    if (state.busy || inn().done) return;
+    if (E.needsBowler(state.match)) { openBowlerPicker(); return; }
+    playBall();
+  };
+  // the Auto over / Sim innings buttons exist twice: side column (desktop) and quick panel (phone)
   app.querySelectorAll('[data-act=auto-over]').forEach(b => b.onclick = () => autoPlay(false));
   // Simulating ends the innings (often the match), so ask first: easy to tap by mistake
   app.querySelectorAll('[data-act=auto-inn]').forEach(b => b.onclick = () => {
@@ -78,19 +94,11 @@ function pLink(p, extra) {
   return p.pid && pmap()[p.pid] ? `<button class="plink" data-player="${p.pid}">${label}</button>` : label;
 }
 
-// Phone layout: Bowl button on the left, batters and current bowler on the right
+// Phone layout: Auto over / Sim innings on the left, batters and current bowler on the right
+// (a ball is bowled by tapping its picture above)
 function mobileLiveHTML() {
   const m = state.match, i = inn();
   const bt = team(i.bat), bw = team(i.bowl);
-  const L = state.last ? state.last.ev : null;
-  let last = '<span class="muted">First ball coming up</span>';
-  if (L) {
-    const [tok, cls] = tokenFor(L);
-    const word = L.type === 'wicket' ? 'Out!' : L.type === 'wide' ? 'Wide' : L.type === 'noball' ? 'No-ball' : L.runs === 4 ? 'Four!' : L.runs === 6 ? 'Six!' : L.runs === 0 ? 'Dot ball' : `${L.runs} run${L.runs > 1 ? 's' : ''}`;
-    last = `<span class="tok ${cls}">${esc(tok)}</span><span class="ml-word ${cls}">${esc(word)}</span>`;
-  }
-  const plans = autoPlans() && i.bowler !== null
-    ? `<div class="ml-plans">${esc(bw.short)} <b>${PLAN_NAME[state.bowl]}</b> · ${esc(bt.short)} <b>${MODE_NAME[state.bat]}</b></div>` : '';
   const bat = idx => {
     const b = i.batters[idx];
     const lim = m.maxBallsPerBatter && !b.returned && !i.superOver ? `/${m.maxBallsPerBatter}` : '';
@@ -108,9 +116,6 @@ function mobileLiveHTML() {
   }).join('');
   return `<div class="panel controls mlive">
     <div class="ml-left">
-      ${plans}
-      <button class="primary bowl-btn" data-act="bowl">Bowl</button>
-      <div class="ml-last">${last}</div>
       <div class="ml-small"><button class="secondary" data-act="auto-over">Auto over</button><button class="secondary" data-act="auto-inn">Sim inns</button></div>
     </div>
     <div class="ml-right">
@@ -194,7 +199,7 @@ function barHTML(probs, pos, hitKey, animate, fresh) {
   const showNeedle = pos !== null && pos !== undefined;
   const burst = fresh && hitKey === '6' ? `<div class="burst">${Array.from({ length: 18 }, (_, i) => { const a = Math.PI * 2 * i / 18, r = 60 + (i % 3) * 25;
     return `<i style="left:${pos}%;--dx:${(Math.cos(a) * r).toFixed(0)}px;--dy:${(Math.sin(a) * r * 0.6 - 20).toFixed(0)}px"></i>`; }).join('')}</div>` : '';
-  return `<div class="bar-wrap ${fresh && hitKey === 'W' ? 'shake' : ''}" title="Tap to skip"><div class="bar ${hitKey && !animate ? 'dim' : ''} ${fresh ? 'fresh' : ''}">${segs}</div>
+  return `<div class="bar-wrap ${fresh && hitKey === 'W' ? 'shake' : ''}" title="${animate ? 'Tap to skip' : 'Tap to bowl'}"><div class="bar ${hitKey && !animate ? 'dim' : ''} ${fresh ? 'fresh' : ''}">${segs}</div>
     <div class="needle ${showNeedle && !animate ? 'show' : ''}" style="left:${showNeedle && !animate ? pos : 0}%"></div>${burst}</div>`;
 }
 
@@ -212,19 +217,18 @@ function deliveryInner(animating) {
   } else if (i.bowler !== null) {
     probs = E.ballProbabilities(m, state.bat, state.bowl).legal;
     caption = `<span>Odds for this ball: <b>${PLAN_NAME[state.bowl]}</b> vs <b>${MODE_NAME[state.bat]}</b></span><span>${esc(team(i.bowl).players[i.bowler].name)} to ${esc(team(i.bat).players[i.striker].name)}</span>`;
-    flash = `<div class="flash"><div class="small">${autoPlans() ? 'The captains have set their plans. Press Bowl.' : 'Set both captains\' plans, then bowl.'}</div></div>`;
+    flash = `<div class="flash"><div class="small">${autoPlans() ? 'The captains have set their plans. Tap the bar to bowl.' : 'Set both captains\' plans, then tap the bar to bowl.'}</div></div>`;
   } else if (state.last) {
     probs = state.last.ev.probs; pos = state.last.pos; hit = state.last.ev.outcome;
     caption = `<span>End of over</span><span></span>`;
     flash = state.overSum ? overSummaryHTML() : flashHTML(state.last.ev, state.fresh);
   } else {
-    if (viewMode() === 'field') return viewHTML(null, false);
+    if (viewMode() !== 'needle') return viewHTML(null, false);
     return `<div class="flash"><div class="small">Choose a bowler to start the over.</div></div>`;
   }
-  // the field view is only the picture: no captions or messages under it
-  if (viewMode() === 'field') return viewHTML(state.preview ? null : state.last, animating);
-  const pic = viewMode() === 'needle' ? barHTML(probs, pos, hit, animating, state.fresh) : viewHTML(state.preview ? null : state.last, animating);
-  return `${pic}<div class="bar-caption">${caption}</div>${flash}`;
+  // the dice and the field are only the picture: no captions or messages under them
+  if (viewMode() !== 'needle') return viewHTML(state.preview ? null : state.last, animating);
+  return `${barHTML(probs, pos, hit, animating, state.fresh)}<div class="bar-caption">${caption}</div>${flash}`;
 }
 
 // ---------- The needle ----------
@@ -302,14 +306,9 @@ function plansHTML() {
   </div>`;
 }
 
+// Desktop side column: a ball is bowled by clicking its picture (or Space / Enter)
 function actionsHTML() {
-  const i = inn();
-  const auto = autoPlans() && i.bowler !== null
-    ? `<div class="auto-plans"><span>${teamDot(team(i.bowl))}${esc(team(i.bowl).short)} <b>${PLAN_NAME[state.bowl]}</b></span><span>${teamDot(team(i.bat))}${esc(team(i.bat).short)} <b>${MODE_NAME[state.bat]}</b></span></div>`
-    : '';
   return `<div class="panel controls actions">
-    ${auto}
-    <button class="primary bowl-btn" id="btn-bowl" data-act="bowl">Bowl <small class="key-hint">␣</small></button>
     <div class="action-row two">
       <button class="secondary" id="btn-auto-over" data-act="auto-over" title="The computer plays the rest of this over">Auto over</button>
       <button class="secondary" id="btn-auto-inn" data-act="auto-inn" title="Simulate to the end of the innings">Sim innings</button>
