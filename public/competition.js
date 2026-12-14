@@ -107,11 +107,11 @@
   const big24 = db => teamsOf(db, 'cup').length >= 24;
   const v4Comp = c => !!(c && c.rules === 'v4');
   // From the restart of Season 5 (v5): 6 overs in both. The two openers don't bowl; the other three bowl in a
-  // fixed order by bowling rating, best first: overs 1-6 go to best, 2nd, best, 3rd, best, 2nd (3 + 2 + 1 overs).
+  // fixed order by bowling rating: overs 1-6 go to 3rd, best, 2nd, best, 2nd, best (1 + 3 + 2 overs).
   // A bowler's 2nd over is 35 rating points weaker, the 3rd is fresh again. The Städtepokal scores more than the
   // Städteliga (an innings about 78 against 62); a Städtepokal batter retires not out after 14 balls.
   const V5 = {
-    overs: 6, maxOversPerBowler: 3, secondOverPenalty: 35, tiredOnce: true, pattern: [0, 1, 0, 2, 0, 1],
+    overs: 6, maxOversPerBowler: 3, secondOverPenalty: 35, tiredOnce: true, pattern: [2, 0, 1, 0, 1, 0],
     // tuned by simulation: Städtepokal innings about 78, Städteliga about 62, all out about 3% in both
     cup: { maxBallsPerBatter: 14, scoring: 1.3, wicketFactor: 0.65 },
     liga: { maxBallsPerBatter: null, scoring: 0.9, wicketFactor: 0.68 },
