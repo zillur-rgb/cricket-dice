@@ -358,7 +358,7 @@ function bowlingRows(I, opts) {
     }
     const econ = balls ? (s.runs * 6 / balls).toFixed(1) : '–';
     return `<tr class="${isNow ? 'batting' : ''}">
-      <td>${pLink(p)} <span class="type-pill ${p.type || ''}">${p.type || 'part'}</span>${opts.live ? `<span class="how">Skill ${p.bowl}${m.secondOverPenalty && !I.superOver && s && s.balls >= 6 && !I.done ? ` → ${Math.max(5, p.bowl - m.secondOverPenalty)} in 2nd over` : ''}</span>` : ''}</td>
+      <td>${pLink(p)} <span class="type-pill ${p.type || ''}">${p.type || 'part'}</span>${opts.live ? `<span class="how">Skill ${p.bowl}${m.secondOverPenalty && !I.superOver && s && s.balls >= 6 && !(m.tiredOnce && s.balls >= 12) && !I.done ? ` → ${Math.max(5, p.bowl - m.secondOverPenalty)} in 2nd over` : ''}</span>` : ''}</td>
       <td>${s ? oversFig(s.balls) : '–'}</td><td>${s ? s.maidens : '–'}</td><td>${s ? s.runs : '–'}</td><td><b>${s ? s.wkts : '–'}</b></td>
       <td>${econ}</td><td>${s ? s.dots : '–'}</td>${opts.live ? `<td>${s ? s.fours + '/' + s.sixes : '–'}</td><td>${status}</td>` : `<td>${s ? s.wides + s.nbs : '–'}</td>`}</tr>`;
   }).join('');
@@ -428,6 +428,9 @@ function scorecardHTML(k) {
 // ======================= BOWLER PICKER =======================
 function openBowlerPicker() {
   const m = state.match, i = inn();
+  // Season 5 on: the bowling order is fixed, so the bowler comes on by himself
+  const planned = E.plannedBowler(m);
+  if (planned !== null) { E.setBowler(m, planned); modal.hidden = true; state.preview = true; render(); return; }
   const opts = E.eligibleBowlers(m);
   const overNo = Math.floor(i.balls / 6) + 1;
   const bt = team(i.bowl);

@@ -25,7 +25,7 @@ function openRules() {
       <li><b>Pitch</b>: flat roads help batters, green tops help pacers, dusty turners help spinners.</li>
       <li><b>Super Over</b>: a match can't end tied. If the scores are level, each team bats one over with its 3 best batters (2 wickets and they're out); the team that batted second goes first. Still level? Another Super Over. Super Over figures don't count in player stats.</li>
       <li><b>Last man stands</b> (league and cup): when everyone else is out, the last batter bats on alone and always keeps the strike. The innings ends when every batter is out.</li>
-      <li><b>From Season 5: 24 clubs</b>: Wiesbaden, Jena and Braunschweig join after Season 4. 24 clubs of 5 players; Städteliga in three divisions of 8, Städtepokal in 6 groups of 4 (top 2 and the 4 best thirds reach the Round of 16). Both 8 overs. All 5 bowl: the two openers one over each, the other three two overs each, the 2nd over −35 bowling. Städtepokal batters retire not out after 16 balls. With 5 batters a wicket is a bit less likely on each ball (× 0.72), so all-outs stay about as rare as before. Players not drafted are reserves until a club picks them.</li>
+      <li><b>From Season 5: 24 clubs</b>: Wiesbaden, Jena and Braunschweig join after Season 4. 24 clubs of 5 players; Städteliga in three divisions of 8, Städtepokal in 6 groups of 4 (top 2 and the 4 best thirds reach the Round of 16). Both 6 overs. The two openers don't bowl; the other three bowl in a fixed order by bowling rating: the best bowls overs 1, 3 and 5, the second best overs 2 and 6, the third over 4. A bowler's 2nd over is bowled tired (−35 bowling), the 3rd is fresh again. The Städtepokal scores more (an innings averages about 78) than the Städteliga (about 62); Städtepokal batters retire not out after 14 balls. With 5 batters a wicket is a bit less likely on each ball, so all-outs stay rare (about 3%). Players not drafted are reserves until a club picks them.</li>
       <li><b>Ratings every 4 seasons</b>: after Season 4, 8, 12 … each player's BAT and BOWL move by up to ±7, by how they played over those 4 seasons compared with what their rating promised.</li>
       <li><b>City clubs</b> (until Season 4): 21 clubs of 6 players (Dresden joined as the 21st). Every club plays both competitions with the same squad: the <b>Städteliga</b> (three divisions of 7, one club rests each round; the top of each table is champion, with no semifinals or final (seasons before this change still had them); 2 up, 2 down by the table) and the <b>Städtepokal</b> (7 groups of 3; the top 2 of each group and the 2 best third-placed clubs reach the Round of 16, then quarterfinals, semifinals and the final). Both competitions are one season: the draft opens when both are finished. Seasons started before Dresden joined keep their old format (18 clubs in divisions of 6, 20 in the cup).</li>
       <li><b>Award ceremony</b>: after the last match of a season a ceremony opens before the draft. For the 1., 2. and 3. Liga and the Städtepokal: champion, runner-up, player of the competition, best batter (most runs) and best bowler (most wickets). Then promoted and relegated clubs, moments of the season (highest score, best bowling, fastest fifty, closest finish), Golden Bat and Golden Ball (all competitions together), Club of the Season (biggest climb in the club ranking), the Double, the Team of the Season (2 batters, 2 all-rounders, 2 bowlers and a captain) and the Player of the Season. Winners keep a badge on their player card; History has a Hall of Fame and every ceremony can be watched again.</li>
@@ -33,7 +33,7 @@ function openRules() {
       <li><b>Team of the Round</b> ⭐: after every Städteliga round (all three divisions) and every Städtepokal round, the 2 best batters, 2 best all-rounders and 2 best bowlers by Player of the Match points.</li>
       <li><b>Derbies</b> 🔥: neighbouring clubs (Nordderby Hamburg v Bremen, Rheinderby Köln v Düsseldorf, Sachsenderby Leipzig v Dresden and more) get a derby tag and a head-to-head record. Only a label: the match plays the same.</li>
       <li><b>Banners</b>: thirties, fifties, hat-tricks (3 wickets in 3 balls by one bowler) and 3+ wicket hauls get a banner with the player's name and numbers.</li>
-      <li><b>Openers don't bowl</b> (until Season 4; from Season 5 they bowl one over each): the two best batters open and never bowl. The other 4 share the overs (Städteliga 5, Städtepokal 6), max 2 each, never two in a row. A bowler's second over is bowled tired: −30 bowling rating for that over.</li>
+      <li><b>Openers don't bowl</b> (in every season; from Season 5 the other three bowl in a fixed order, see above): the two best batters open and never bowl. The other 4 share the overs (Städteliga 5, Städtepokal 6), max 2 each, never two in a row. A bowler's second over is bowled tired: −30 bowling rating for that over.</li>
       <li><b>Form</b> 🔥 ❄️: a player's last 5 matches compared with their career average give up to ±4 rating points for the next match. It's temporary and fades as new matches are played.</li>
       <li><b>The draft</b> (between seasons): each club keeps its 2 best performers of the season (Städteliga and Städtepokal together), shown one keeper at a time; everyone else is drafted, revealed one round at a time with each player's last Städteliga and Städtepokal numbers. A draft rating (overall rating ±15 for last season's performance) decides who goes first; the weakest squad picks first, snake order. Draft ratings only count for the draft.</li>
       <li><b>Städtepokal</b>: 6 players, 6 overs. A batter retires not out after 12 balls. Retired batters come back in only when everyone else is out or retired.</li>
@@ -602,6 +602,18 @@ function applyFixes(db) {
   const r = C.applyRenames(db);
   if (r) { changed = true; if (state.savedIds) for (const id of r.matches) state.savedIds.delete(id); }
   if (ratingsAfterSeason(db)) changed = true;
+  // Season 5 was started with 8 overs: it starts again with the 6-over rules (its matches so far are deleted)
+  const v5 = C.restartAsV5(db);
+  if (v5) {
+    changed = true;
+    state.pendingDeletes = (state.pendingDeletes || []).concat(v5.comps);
+    if (state.compHash) for (const id of v5.comps) delete state.compHash[id];
+    if (state.savedIds) for (const id of v5.removed) state.savedIds.delete(id);
+    // a half-played 8-over match is not carried over
+    if (state.ctx && v5.comps.includes(state.ctx.compId)) { state.match = null; state.ctx = null; }
+    try { const k = liveKey(), L = JSON.parse(localStorage.getItem(k) || 'null'); if (L && L.ctx && v5.comps.includes(L.ctx.compId)) localStorage.removeItem(k); } catch (_) { /* ignore */ }
+    setTimeout(() => showToast('Season 5 starts again: 6 overs, fixed bowling order'), 1500);
+  }
   return changed;
 }
 // a finished club season (from Season 5 on) moves the ratings; say so once
