@@ -137,6 +137,8 @@ function makeOverSummary(ev) {
   const bs = bIdx !== null && bIdx !== undefined ? i.bowlers[bIdx] : null;
   state.overSum = {
     over: ev.over + 1, runs, wk, tokens: (i.overLog[i.overLog.length - 1] || []).slice(),
+    balls: evs.map(e => ({ ball: `${e.over}.${e.ball}`, tok: tokenFor(e), wicket: e.type === 'wicket' ? `${e.batter}: ${e.how}` : '' })),
+    bowlerIdx: bIdx,
     bowler: bs ? `${team(i.bowl).players[bIdx].name} ${oversFig(bs.balls)}-${bs.maidens || 0}-${bs.runs}-${bs.wkts}` : '',
     score: `${team(i.bat).short || team(i.bat).name} ${i.runs}/${i.wkts}`,
     need: i.target !== null ? `need ${i.target - i.runs} from ${(i.superOver ? 6 : m.overs * 6) - i.balls}` : '',
@@ -425,12 +427,62 @@ function scorecardHTML(k) {
   </div>`;
 }
 
+// ======================= END OF AN OVER =======================
+// The over ball by ball, the bowler who just bowled, who bowls next (and his figures so far),
+// the batters and the score. Continue closes it and starts the next over.
+function showOverPopup(next) {
+  const m = state.match, i = inn(), S = state.overSum;
+  const bt = team(i.bat), bw = team(i.bowl);
+  const fig = s => s ? `${oversFig(s.balls)}-${s.maidens || 0}-${s.runs}-${s.wkts}` : '';
+  const econ = s => s && s.balls ? (s.runs * 6 / s.balls).toFixed(1) : '–';
+  const balls = S.balls.map(b => { const [t, c] = b.tok; return `<div class="op-ball"><span class="tok ${c}">${esc(t)}</span><small>${b.ball}</small></div>`; }).join('');
+  const outs = S.balls.filter(b => b.wicket).map(b => `<div class="op-out">${esc(b.wicket)}</div>`).join('');
+  const last = S.bowlerIdx !== null && S.bowlerIdx !== undefined ? bw.players[S.bowlerIdx] : null, ls = last ? i.bowlers[S.bowlerIdx] : null;
+  let nextHTML = '<div class="op-row muted">The captain picks the next bowler.</div>';
+  if (next !== null) {
+    const np = bw.players[next], ns = i.bowlers[next], skill = E.effectiveBowl(m, i, next);
+    nextHTML = `<div class="op-row"><span class="pname">${pLink(np)} <span class="type-pill ${np.type || ''}">${np.type || 'part'}</span></span><span class="num">${ns ? fig(ns) + ' · econ ' + econ(ns) : 'yet to bowl'}</span></div>
+      <div class="op-sub muted">Skill this over ${skill}${skill < np.bowl ? ` (tired: −${np.bowl - skill})` : ''} · over ${(ns ? Math.floor(ns.balls / 6) : 0) + 1} of ${E.capOf(m, np)}</div>`;
+  }
+  const bat = idx => {
+    const b = i.batters[idx];
+    return `<div class="op-row"><span class="pname">${pLink(bt.players[idx], idx === i.striker ? ' *' : '')}</span><span class="num">${b.runs} (${b.balls}) · ${b.fours}×4 · ${b.sixes}×6</span></div>`;
+  };
+  const left = (i.superOver ? 6 : m.overs * 6) - i.balls;
+  const situation = i.target !== null ? `${esc(bt.name)} need <b>${i.target - i.runs}</b> from <b>${left}</b> ball${left === 1 ? '' : 's'}`
+    : `Run rate ${E.runRate(i.runs, i.balls).toFixed(2)} · ${Math.floor(left / 6)} over${Math.floor(left / 6) === 1 ? '' : 's'} left`;
+  modalCard.innerHTML = `<div id="over-pop">
+    <div class="op-head"><span class="cc-kicker">End of over ${S.over}</span><b>${S.runs} run${S.runs === 1 ? '' : 's'}${S.wk ? ` · ${S.wk} wicket${S.wk === 1 ? '' : 's'}` : ''}${S.maiden ? ' · maiden' : ''}</b></div>
+    <div class="op-score">${teamDot(bt)}${esc(bt.name)} <b>${i.runs}/${i.wkts}</b> <span class="muted">(${E.oversStr(i.balls)} ov)</span></div>
+    <div class="op-sit">${situation}</div>
+    <h3>This over</h3>
+    <div class="op-balls">${balls}</div>${outs}
+    <h3>Bowled it</h3>
+    ${last ? `<div class="op-row"><span class="pname">${pLink(last)}</span><span class="num">${fig(ls)} · econ ${econ(ls)}</span></div>` : ''}
+    <h3>Bowls next</h3>
+    ${nextHTML}
+    <h3>At the crease</h3>
+    ${i.nonStriker !== null ? bat(i.striker) + bat(i.nonStriker) : bat(i.striker) + '<div class="op-sub muted">Last man · bats alone</div>'}
+    <div class="btn-row"><button class="primary" id="op-continue">Continue</button></div>
+  </div>`;
+  modal.hidden = false;
+  state.modalBack = null;
+  state.overShown = true;
+  // a name opens the player card; its Back comes back to this popup
+  modalCard.querySelectorAll('[data-player]').forEach(b => b.onclick = () => openPlayer(b.dataset.player, { back: () => showOverPopup(next) }));
+  const btn = document.getElementById('op-continue');
+  btn.onclick = () => { state.overSum = null; state.overShown = false; modal.hidden = true; openBowlerPicker(); };
+  try { btn.focus(); } catch (_) { /* ignore */ }
+}
+
 // ======================= BOWLER PICKER =======================
 function openBowlerPicker() {
   const m = state.match, i = inn();
   // Season 5 on: the bowling order is fixed, so the bowler comes on by himself
   const planned = E.plannedBowler(m);
-  if (planned !== null) { E.setBowler(m, planned); modal.hidden = true; state.preview = true; render(); return; }
+  // after an over: first the over in review, then Continue starts the next one
+  if (state.overSum && !state.overShown) { showOverPopup(planned); return; }
+  if (planned !== null) { E.setBowler(m, planned); state.overSum = null; state.overShown = false; modal.hidden = true; state.preview = true; render(); return; }
   const opts = E.eligibleBowlers(m);
   const overNo = Math.floor(i.balls / 6) + 1;
   const bt = team(i.bowl);

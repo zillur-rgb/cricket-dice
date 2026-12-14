@@ -32,13 +32,15 @@ function diceFor(k) {
 }
 const cubeHTML = v => `<div class="cube" style="transform:rotateX(${DICE_ROT[v][0]}deg) rotateY(${DICE_ROT[v][1]}deg)">${[1, 2, 3, 4, 5, 6].map(n =>
   `<div class="face f${n}">${DICE_PIPS[n].map(c => `<i style="grid-area:${Math.ceil(c / 3)}/${(c - 1) % 3 + 1}"></i>`).join('')}</div>`).join('')}</div>`;
-// only the table with the two dice (and their total after a roll): no legend or captions under it
+// only the table with the two dice (and the result of the ball after a roll): no legend or captions under it
 function diceHTML(L, animating) {
   const pair = (L && L.dice) || state.lastDice || [3, 4];
   const k = L && !animating && L.dice ? viewKey(L.ev) : null;
   const pos = (L && L.dicePos) || [{ x: 36, y: 34 }, { x: 58, y: 40 }];
   const dice = [0, 1].map(i => `<div class="die" id="die${i}" style="left:${pos[i].x}%;top:${pos[i].y}%"><div class="dshadow"></div>${cubeHTML(pair[i])}</div>`).join('');
-  const sum = k !== null && !animating ? `<div class="dsum">${pair[0]} + ${pair[1]} = ${pair[0] + pair[1]}</div>` : '';
+  // the result of the ball on the table (not the sum: the dice show that already)
+  const res = k === null ? '' : k === 'W' ? 'OUT' : L.ev.type === 'noball' ? `No-ball +${k}` : k;
+  const sum = k !== null && !animating ? `<div class="dsum dres-${k}">${res}</div>` : '';
   const shake = state.fresh && k === 'W' ? ' shake' : '';
   return `<div class="view-wrap dice-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}"><div class="dtable${L && !L.dice && !animating && L.ev ? ' idle' : ''}">${dice}${sum}</div></div>`;
 }
