@@ -145,6 +145,10 @@
       lastManStands: !!cfg.lastManStands,                 // the last batter may bat on alone
       secondOverPenalty: cfg.secondOverPenalty || 0,      // rating points a bowler loses in their 2nd+ over
       wicketFactor: cfg.wicketFactor || null,             // × the chance of a wicket on every ball (null = normal)
+      scoring: cfg.scoring || null,                       // × the chance of a four or six (and ÷ a dot) on every ball (null = normal)
+      tiredOnce: !!cfg.tiredOnce,                         // the penalty counts for a bowler's 2nd over only (not the 3rd)
+      // a fixed bowling order: for each side, who bowls over 1, 2, 3 … (the bowler is never chosen)
+      bowlOrder: cfg.bowlOrder || null,
       pitch: cfg.pitch || 'balanced',
       teams: [teamA, teamB],
       innings: [],
@@ -286,7 +290,18 @@
     inn.overLog.push([]);
   }
 
+  // the bowler for this over when the format has a fixed bowling order (null otherwise);
+  // a Super Over goes to the first bowler of the order
+  function plannedBowler(match) {
+    const inn = cur(match);
+    const ord = match.bowlOrder && inn ? match.bowlOrder[inn.bowl] : null;
+    if (!ord || !ord.length) return null;
+    return inn.superOver ? ord[0] : ord[Math.floor(inn.balls / 6) % ord.length];
+  }
+
   function cpuChooseBowler(match) {
+    const planned = plannedBowler(match);
+    if (planned !== null) return planned;
     const options = eligibleBowlers(match);
     const inn = cur(match);
     const overNo = Math.floor(inn.balls / 6);
@@ -324,11 +339,11 @@
   }
 
   // A bowler's rating for the current ball: a second (or later) over can be bowled tired,
-  // costing match.secondOverPenalty rating points (Städtepokal)
+  // costing match.secondOverPenalty rating points (with tiredOnce only the 2nd over: the 3rd is fresh again)
   function effectiveBowl(match, inn, idx) {
     const p = match.teams[inn.bowl].players[idx];
     const st = inn.bowlers[idx];
-    const tired = match.secondOverPenalty && !inn.superOver && st && st.balls >= 6;
+    const tired = match.secondOverPenalty && !inn.superOver && st && st.balls >= 6 && !(match.tiredOnce && st.balls >= 12);
     return Math.max(5, p.bowl - (tired ? match.secondOverPenalty : 0));
   }
 
@@ -364,6 +379,8 @@
     if (phase === 'powerplay') { mul('4', 1.15); mul('6', 1.05); }
     // a competition format can make wickets a little rarer (Season 5 on: 5 batters, so fewer all-outs)
     if (match.wicketFactor && !inn.superOver) mul('W', match.wicketFactor);
+    // and score faster or slower (Season 5 on: the Städtepokal scores more than the Städteliga)
+    if (match.scoring && !inn.superOver) { mul('4', match.scoring); mul('6', match.scoring); mul('0', 1 / match.scoring); }
     if (phase === 'death') { mul('6', 1.2); mul('4', 1.1); mul('W', 1.1); }
 
     // Pitch
@@ -760,7 +777,7 @@
   const api = {
     BAT_TABLES, BOWL_PLANS, PITCHES, PRESET_TEAMS,
     createMatch, doToss, cpuTossDecision, tossDecision, startInnings, cur, effectiveBowl,
-    eligibleBowlers, needsBowler, setBowler, cpuChooseBowler, capOf,
+    eligibleBowlers, needsBowler, setBowler, cpuChooseBowler, plannedBowler, capOf,
     ballProbabilities, bowlBall, cpuBatMode, cpuBowlPlan, startNextInnings,
     oversStr, runRate, setRandom, mulberry32, phaseOf, winProbability,
   };

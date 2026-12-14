@@ -93,8 +93,8 @@
   ];
   // From club season 5: 24 clubs of 5 players. Three new clubs join at the draft after Season 4.
   // Städteliga 3 divisions of 8, Städtepokal 6 groups of 4 → Round of 16 (12 + 4 best thirds).
-  // 8 overs in both. All 5 bowl: the two openers 1 over each, the other three 2 overs each
-  // (their 2nd over 35 rating points weaker). A Städtepokal batter retires not out after 16 balls.
+  // First played with 8 overs (v4): all 5 bowl, the two openers 1 over each, the other three 2 overs each
+  // (their 2nd over 35 rating points weaker), a Städtepokal batter retires after 16 balls. Replaced by v5 below.
   const V4_SEASON = 5;
   const V4_CLUBS = [
     { id: 'wiesbaden', name: 'Wiesbaden', short: 'WIE', state: 'he', color: 'hsl(205 70% 55%)' },
@@ -106,6 +106,37 @@
   const expanded = db => teamsOf(db, 'cup').length >= 21;
   const big24 = db => teamsOf(db, 'cup').length >= 24;
   const v4Comp = c => !!(c && c.rules === 'v4');
+  // From the restart of Season 5 (v5): 6 overs in both. The two openers don't bowl; the other three bowl in a
+  // fixed order by bowling rating, best first: overs 1-6 go to best, 2nd, best, 3rd, best, 2nd (3 + 2 + 1 overs).
+  // A bowler's 2nd over is 35 rating points weaker, the 3rd is fresh again. The Städtepokal scores more than the
+  // Städteliga (an innings about 78 against 62); a Städtepokal batter retires not out after 14 balls.
+  const V5 = {
+    overs: 6, maxOversPerBowler: 3, secondOverPenalty: 35, tiredOnce: true, pattern: [0, 1, 0, 2, 0, 1],
+    // tuned by simulation: Städtepokal innings about 78, Städteliga about 62, all out about 3% in both
+    cup: { maxBallsPerBatter: 14, scoring: 1.3, wicketFactor: 0.65 },
+    liga: { maxBallsPerBatter: null, scoring: 0.9, wicketFactor: 0.68 },
+  };
+  const v5Comp = c => !!(c && c.rules === 'v5');
+  // the fixed bowling order of one side: the bowlers ranked by bowling rating (best first) laid on the pattern
+  function v5BowlOrder(team) {
+    const ranked = team.players.map((p, i) => ({ p, i })).filter(x => !x.p.noBowl).sort((a, b) => b.p.bowl - a.p.bowl || a.i - b.i).map(x => x.i);
+    if (!ranked.length) return null;
+    return V5.pattern.map(k => ranked[Math.min(k, ranked.length - 1)]);
+  }
+  // Season 5 was first started with 8-over rules (v4): a running v4 season is cancelled and started again
+  // with the v5 rules (same season numbers, same squads). Returns what was removed, or null.
+  function restartAsV5(db) {
+    const running = db.competitions.filter(c => v4Comp(c) && c.status === 'active');
+    if (!running.length || !db.clubs) return null;
+    const n = running[0].clubSeason;
+    const all = db.competitions.filter(c => c.clubSeason === n);
+    if (all.some(c => c.status === 'complete')) return null;     // half of the season already finished: leave it
+    const removed = [], comps = [];
+    for (const c of all) { const r = cancelSeason(db, c.id); if (r) { removed.push(...r.removed); comps.push(c.id); } }
+    db.clubs.seasons = n - 1;
+    startClubSeason(db);
+    return { comps, removed };
+  }
   const squadSizeOf = db => (big24(db) ? V4.squad : COMPS.cup.squad);
   // the three new clubs join once Season 4 (or a later one) is over, before the draft
   function expandTo24(db) {
@@ -919,8 +950,9 @@
       squads: snapshotSquads(kind === 'liga' ? teamsOf(db, 'cup').filter(t => ligaClubs(db).includes(t.id)) : kind === 'cup' && cfg.format !== 'v2' && db.teams.cupV1 ? db.teams.cupV1 : teamsOf(db, kind)),
     };
     if ((kind === 'cup' || kind === 'liga') && big24(db)) {
-      Object.assign(comp, { rules: 'v4', overs: V4.overs, maxOversPerBowler: V4.maxOversPerBowler, secondOverPenalty: V4.secondOverPenalty, wicketFactor: V4.wicketFactor,
-        maxBallsPerBatter: kind === 'cup' ? V4.maxBallsPerBatter : null });
+      const k = V5[kind];
+      Object.assign(comp, { rules: 'v5', overs: V5.overs, maxOversPerBowler: V5.maxOversPerBowler, secondOverPenalty: V5.secondOverPenalty, tiredOnce: true,
+        wicketFactor: k.wicketFactor, scoring: k.scoring, maxBallsPerBatter: k.maxBallsPerBatter });
     }
     let n = 0;
     const fx = (stage, round, home, away, extra) => ({ id: `${comp.id}-m${++n}`, stage, round, home, away, pitch: pickPitch(r), matchId: null, result: null, ...(extra || {}) });
@@ -2153,6 +2185,14 @@
 
   function buildMatch(db, comp, f) {
     const teams = [engineTeam(db, comp.kind, f.home, comp), engineTeam(db, comp.kind, f.away, comp)];
+    if (v5Comp(comp)) {
+      return E.createMatch({
+        overs: comp.overs, maxOversPerBowler: comp.maxOversPerBowler, maxBallsPerBatter: comp.maxBallsPerBatter || null, pitch: f.pitch,
+        lastManStands: true, secondOverPenalty: comp.secondOverPenalty, tiredOnce: true,
+        wicketFactor: comp.wicketFactor || null, scoring: comp.scoring || null,
+        bowlOrder: teams.map(v5BowlOrder), teams,
+      });
+    }
     // openers don't bowl, so the other players may need a second over (Städtepokal: 4 bowlers, 6 overs)
     const bowlers = Math.min(...teams.map(t => t.players.filter(p => !p.noBowl).length));
     const maxOv = Math.max(comp.maxOversPerBowler || 1, Math.ceil(comp.overs / Math.max(2, bowlers)));
@@ -2201,7 +2241,7 @@
   const api = {
     GIVEN_NAMES, WRESTLERS, STATES, CITIES, COMPS, STAGE_LABEL,
     buildWorld, newDB, playerMap, teamOf, activeComp, lastComp, engineTeam,
-    startCompetition, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
+    startCompetition, restartAsV5, V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
     buildMatch, simulateFixture, pendingFixtures, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
