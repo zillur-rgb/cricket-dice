@@ -1085,3 +1085,20 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 @keyframes fv-pop { 30% { transform: scale(1.7); } 100% { transform: scale(1); } }
 @media (max-width: 760px) { .fv { max-width: 300px; } .dtable { height: 136px; } }
 
+
+/* ---------- end of an over ---------- */
+#over-pop h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+.op-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.op-head b { font-family: var(--display); text-transform: uppercase; letter-spacing: .5px; font-size: 18px; color: var(--accent); }
+.op-score { margin-top: 6px; font-size: 18px; }
+.op-sit { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.op-balls { display: flex; flex-wrap: wrap; gap: 8px; }
+.op-ball { display: grid; justify-items: center; gap: 2px; }
+.op-ball small { font: 11px var(--mono); color: var(--muted); }
+.op-out { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.op-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 4px 0; }
+.op-row .num { font-family: var(--mono); font-size: 14px; white-space: nowrap; }
+.op-sub { font-size: 13px; }
+#over-pop .btn-row { margin-top: 16px; }
+.dsum.dres-W { color: #ffb4b4; }
+.dsum.dres-4, .dsum.dres-6 { color: var(--accent); }
