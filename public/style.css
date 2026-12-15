@@ -1145,12 +1145,14 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 .tv-pshadow, .tv-shadow { fill: rgba(0,0,0,.3); }
 .tv-ball { fill: #fff; stroke: #b8262a; stroke-width: .6; }
 .tv-banner rect { fill: rgba(12,26,20,.88); stroke: var(--line); stroke-width: .6; }
-.tv-banner text { fill: #fff; font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .5px; text-anchor: middle; }
+.tv-banner text { fill: #fff; font-family: var(--display); font-size: 13.5px; font-weight: 700; letter-spacing: .5px; text-anchor: middle; }
 .tv-banner.tv-W rect { fill: var(--o-w); stroke: none; } .tv-banner.tv-6 rect { fill: var(--o-6); stroke: none; } .tv-banner.tv-6 text { fill: #16140f; }
 .tv-banner.tv-4 rect { fill: var(--o-4); stroke: none; } .tv-banner.tv-x rect { fill: #e8a047; stroke: none; } .tv-banner.tv-x text { fill: #16140f; }
 .tv-bug rect { fill: rgba(8,14,18,.92); }
-.tv-bug text { font-family: var(--body); font-size: 7.2px; fill: #eef3ea; }
+.tv-bug text { font-family: var(--body); font-size: 8.8px; fill: #eef3ea; }
 .tv-bug .tv-bug-team { font-weight: 800; text-anchor: middle; fill: #fff; }
 .tv-bug .tv-bug-score, .tv-bug tspan.tv-bug-score { font-weight: 800; fill: #fff; }
 .tv-bug .tv-bug-dim, .tv-bug tspan.tv-bug-dim { fill: #9bb3a3; }
-.tv-banner text.tv-shot { font-size: 8px; font-weight: 600; letter-spacing: .3px; opacity: .9; }
+.tv-banner text.tv-shot { font-size: 9px; font-weight: 600; letter-spacing: .3px; opacity: .9; }
+/* TV view on a phone: the picture runs to the edges of its panel */
+@media (max-width: 760px) { .delivery:has(.tv-view) { padding: 0; overflow: hidden; } .delivery .tv { border-radius: 0; max-width: 100%; } }
