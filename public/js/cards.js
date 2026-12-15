@@ -63,9 +63,10 @@ function seasonTablesHTML(db, pid, seasons) {
     const seen = new Map();
     for (const comp of db.competitions.filter(k => x.ids.includes(k.id))) {
       const t = C.squadsFor(db, comp).find(y => y.players.includes(pid));
-      if (t && !seen.has(t.name)) seen.set(t.name, t.color);
+      if (t && !seen.has(t.name)) seen.set(t.name, { color: t.color, short: t.short || t.name });
     }
-    return [...seen].map(([name, color]) => `<span class="ps-team"><span class="dot" style="background:${color}"></span>${esc(name)}</span>`).join(' ');
+    // the club's short name keeps the first column narrow (the full name shows on hover)
+    return [...seen].map(([name, v]) => `<span class="ps-team" title="${esc(name)}"><span class="dot" style="background:${v.color}"></span>${esc(v.short)}</span>`).join(' ');
   };
   const lab = r => `<td class="ps-lbl" title="${esc(r.x.parts)}">${r.x.key === 'early' ? 'Early' : 'S' + r.x.key.slice(1)}${r.x.current ? ' <span class="muted">(now)</span>' : ''} ${teamsIn(r.x)}</td>`;
   const bat = list.map(r => { const f = C.fmtStats(r.s); return `<tr>${lab(r)}<td>${f.mat}</td><td>${f.inn}</td><td><b>${f.runs}</b></td><td>${f.balls}</td><td>${f.hsText}</td><td>${f.avg}</td><td>${f.sr}</td><td>${f.thirties}/${f.fifties}</td><td>${f.f4}</td><td>${f.s6}</td></tr>`; }).join('');
@@ -423,12 +424,13 @@ function clubHonours(id) {
   }
   return h;
 }
+const LIGA_MEDAL = { 1: '🏆', 2: '🥈', 3: '🥉', 4: '🏅' };
 function honoursHTML(h) {
   const chips = [];
   if (h.doubles.length) chips.push(`<span class="hon dbl">⭐ Double ×${h.doubles.length} <small>(${h.doubles.map(x => `S${x.season}, ${x.d}. Liga`).join('; ')})</small></span>`);
-  if (h.liga[1]) chips.push(`<span class="hon gold">🏆 Städteliga champion ×${h.liga[1]}</span>`);
-  if (h.cup) chips.push(`<span class="hon gold">🏆 Städtepokal ×${h.cup}</span>`);
-  for (const d of [2, 3, 4]) if (h.liga[d]) chips.push(`<span class="hon">🥈 ${d}. Liga champion ×${h.liga[d]}</span>`);
+  if (h.liga[1]) chips.push(`<span class="hon lgc lg1">🏆 Städteliga champion ×${h.liga[1]}</span>`);
+  if (h.cup) chips.push(`<span class="hon lgc lgcup">🏆 Städtepokal ×${h.cup}</span>`);
+  for (const d of [2, 3, 4]) if (h.liga[d]) chips.push(`<span class="hon lgc lg${d}">${LIGA_MEDAL[d]} ${d}. Liga champion ×${h.liga[d]}</span>`);
   if (h.up) chips.push(`<span class="hon up">⬆ ${h.up} promotion${h.up === 1 ? '' : 's'}</span>`);
   if (h.down) chips.push(`<span class="hon down">⬇ ${h.down} relegation${h.down === 1 ? '' : 's'}</span>`);
   return chips.length ? `<div class="honours">${chips.join('')}</div>` : '<p class="muted" style="font-size:13px">No honours yet.</p>';
@@ -446,10 +448,13 @@ function lastSeasonsHTML(id) {
     if (!l) return '<span class="muted">–</span>';
     const h = teamSeasonLine(l, 'liga', id);
     if (!h) return `${tag(l)}<span class="muted">Not in the Städteliga</span>`;
-    const ic = h.cls === 'champ' ? '🏆 ' : h.cls === 'champ2' ? '🥇 ' : '';
+    const ic = h.cls === 'champ' || h.cls === 'champ2' ? (LIGA_MEDAL[h.div] || '🏆') + ' ' : '';
     const mv = / · (promoted|relegated)$/.exec(h.table);
     const tbl = h.table.replace(/ · (promoted|relegated)$/, '');
-    return `${tag(l)}${ic}${esc(tbl)}${h.line ? ` <span class="muted">· ${esc(h.line)}</span>` : ''}${mv ? (mv[1] === 'promoted' ? ' <span class="l5-up">⬆ promoted</span>' : ' <span class="l5-down">⬇ relegated</span>') : ''}${recOf(h)}${h.running ? ' <span class="l5-now">now</span>' : ''}`;
+    // the Liga in its colour (gold, silver, bronze, black), then the place
+    const lg = /^(\d)\. Liga(.*)$/.exec(tbl);
+    const tblHTML = lg ? `<span class="lgp lg${lg[1]}">${lg[1]}. Liga</span>${esc(lg[2])}` : esc(tbl);
+    return `${tag(l)}${ic}${tblHTML}${h.line ? ` <span class="muted">· ${esc(h.line)}</span>` : ''}${mv ? (mv[1] === 'promoted' ? ' <span class="l5-up">⬆ promoted</span>' : ' <span class="l5-down">⬇ relegated</span>') : ''}${recOf(h)}${h.running ? ' <span class="l5-now">now</span>' : ''}`;
   };
   const cupCell = (c) => {
     const h = teamSeasonLine(c, 'cup', id);
@@ -462,7 +467,7 @@ function lastSeasonsHTML(id) {
     let pos = '';
     if (c.status === 'complete') { const i = C.cupRanking(db, c).indexOf(id); if (i >= 0) pos = ` <span class="muted">· ${ordinal(i + 1)} of ${C.cupRanking(db, c).length}</span>`; }
     else pos = ` <span class="muted">· ${esc(h.table)}</span>`;
-    return `${tag(c)}${stage}${pos}${recOf(h)}${h.running ? ' <span class="l5-now">now</span>' : ''}`;
+    return `${tag(c)}<span class="l5-cup">${stage}</span>${pos}${recOf(h)}${h.running ? ' <span class="l5-now">now</span>' : ''}`;
   };
   return `<div class="l5"><div class="l5-head"><span class="ps-liga"><span class="ps-dot"></span>Städteliga</span><span class="ps-cup"><span class="ps-dot"></span>Städtepokal</span></div>
     ${cups.map(c => `<div class="l5-row"><div>${ligaCell(c)}</div><div>${cupCell(c)}</div></div>`).join('')}
