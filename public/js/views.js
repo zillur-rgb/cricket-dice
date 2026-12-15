@@ -1,10 +1,10 @@
 /* Cricket Dice UI: the other ways to show a ball. Settings → Playing view picks one:
-   the needle (play.js), two dice, or the field from above. In every view the engine rolls the
+   the needle (play.js), two dice, the field from above, or the TV camera behind the bowler. In every view the engine rolls the
    result first from the same odds; the view only shows it. A tap on the picture bowls the next ball,
    and during a ball it skips the animation. */
 'use strict';
 
-const viewMode = () => (SETTINGS.view === 'dice' || SETTINGS.view === 'field') ? SETTINGS.view : 'needle';
+const viewMode = () => (SETTINGS.view === 'dice' || SETTINGS.view === 'field' || SETTINGS.view === 'tv') ? SETTINGS.view : 'needle';
 const VBIG = { 4: true, 6: true, W: true };
 const vrnd = (a, b) => a + Math.random() * (b - a);
 const vlerp = (a, b, t) => a + (b - a) * t;
@@ -343,6 +343,201 @@ function animateField(box, L) {
   });
 }
 
+
+// ======================= TV =======================
+const TV_BAT = [164, 72];
+// the stroke the batter plays, from where the ball goes: its name and the bat's angle at the end of the swing
+// (0 = bat hanging straight down, + = turned to the off side, which is the screen's left in this view)
+function tvShot(k, how, d, wide) {
+  if (wide) return { name: '', pose: 10 };
+  if (k === 'W' && (how === 'bowled' || how === 'lbw')) return { name: 'played and missed', pose: 35 };
+  if (k === 'W' && how === 'stumped') return { name: 'down the pitch and missed', pose: 120 };
+  if (k === 'W' && how === 'caught behind') return { name: 'edged', pose: 40 };
+  if (k === '0' && Math.abs(d) > 150) return { name: 'beaten', pose: 30 };
+  if (k === '0') return { name: 'defended', pose: 4 };
+  const a = Math.abs(d), off = d > 0;
+  if (a < 20) return { name: 'straight drive', pose: 168 };
+  if (a < 60) return { name: off ? 'cover drive' : 'on drive', pose: off ? 150 : -150 };
+  if (a < 110) return { name: off ? 'cut' : 'pull', pose: off ? 95 : -95 };
+  if (a < 150) return { name: off ? 'late cut' : 'flick', pose: off ? 60 : -60 };
+  return { name: off ? 'edge to third man' : 'fine glance', pose: off ? 35 : -35 };
+}
+function tvPlan(ev) {
+  const T = { ball: [], end: 0, snd: [], stumps: null, keeper: null, bowler: 380, hit: null, label: '', tone: '', bat: 760, shot: { name: '', pose: 10 } };
+  const key = (t, x, y, h = 0, p = 0, e = 'lin') => T.ball.push({ t, x, y, h, p, e });
+  const snd = (t, f, len, vol, type) => T.snd.push([t, f, len, vol, type || 'triangle']);
+  const k = viewKey(ev), REL = 380, PITCH = 610, BAT = 760;
+  const wide = ev.type === 'wide';
+  const sx = wide ? vrnd(176, 182) : vrnd(158, 166);
+  key(0, 172, 186, 0); key(REL, 170, 150, 0);
+  key(PITCH, sx - (wide ? 0 : 1), 104, 0, 0, 'lin'); snd(PITCH, 300, 0.03, 0.06);
+  if (wide) {
+    key(BAT + 40, sx + 8, 70, 3); key(BAT + 220, 177, 60, 5);
+    T.keeper = { t: BAT + 40, x: 175 }; T.shot = tvShot(k, null, 0, true); T.label = 'WIDE'; T.tone = 'x'; T.end = BAT + 520; return T;
+  }
+  const bat = [...TV_BAT], crack = t => { snd(t, 1250, 0.04, 0.12, 'square'); snd(t, 620, 0.08, 0.08); };
+  const noball = ev.type === 'noball' ? 'NO-BALL · ' : '';
+  if (k === 'W') {
+    const how = ev.how || 'bowled';
+    T.tone = 'W';
+    T.shot = tvShot(k, how, ev.dir != null ? ev.dir : 0);
+    if (how === 'bowled') {
+      key(BAT, 160.5, 73, 1.5); key(BAT + 60, 160, 73, 1);
+      T.stumps = BAT; snd(BAT, 160, 0.25, 0.14, 'sawtooth'); T.label = 'OUT · BOWLED'; T.end = BAT + 700; return T;
+    }
+    if (how === 'lbw') {
+      key(BAT, 166, 74, 3); key(BAT + 260, 170, 88, 0, 1, 'out');
+      snd(BAT, 260, 0.06, 0.1, 'square'); snd(BAT + 300, 900, 0.12, 0.1, 'sine'); T.label = 'OUT · LBW'; T.end = BAT + 760; return T;
+    }
+    if (how === 'stumped' || how === 'caught behind') {
+      if (how === 'caught behind') crack(BAT);
+      key(BAT, bat[0], bat[1], 3); key(BAT + 170, 160, 60, 5);
+      T.keeper = { t: BAT + 100, x: 160 };
+      if (how === 'stumped') { T.stumps = BAT + 300; snd(BAT + 300, 200, 0.2, 0.12, 'sawtooth'); }
+      T.label = how === 'stumped' ? 'OUT · STUMPED' : 'OUT · CAUGHT BEHIND'; T.end = BAT + 760; return T;
+    }
+    const d = ev.dir != null ? ev.dir : vrnd(-90, 90), a = d * Math.PI / 180;
+    T.shot = tvShot('1', how, d);
+    const far = how === 'run out' ? 45 : 70;
+    const ex = bat[0] - Math.sin(a) * far * 1.5, ey = Math.max(46, bat[1] + Math.cos(a) * far * 1.05);
+    crack(BAT); T.hit = BAT;
+    key(BAT, bat[0], bat[1], 3); key(BAT + 700, ex, ey, how === 'run out' ? 0 : 6, how === 'run out' ? 4 : 46, how === 'run out' ? 'out3' : 'lin');
+    if (how === 'run out') { T.stumps = BAT + 1050; snd(BAT + 1050, 200, 0.2, 0.12, 'sawtooth'); }
+    else snd(BAT + 700, 520, 0.06, 0.12, 'square');
+    T.label = how === 'run out' ? 'OUT · RUN OUT' : 'OUT · CAUGHT'; T.end = BAT + (how === 'run out' ? 1450 : 1150); return T;
+  }
+  const n = k === null ? 0 : +k;
+  const d = ev.dir != null ? ev.dir : vrnd(-80, 80), a = d * Math.PI / 180;
+  T.shot = tvShot(String(n), null, d);
+  if (n === 0 && Math.abs(d) > 150) {
+    key(BAT, bat[0] - 1, bat[1], 3); key(BAT + 160, 160, 60, 5);
+    snd(BAT + 160, 380, 0.05, 0.08, 'square'); T.keeper = { t: BAT + 80, x: 160 };
+    T.label = noball + 'DOT BALL'; T.tone = '0'; T.end = BAT + 520; return T;
+  }
+  const far = { 0: 8, 1: 38, 2: 64, 3: 78, 4: 112, 5: 80, 6: 190 }[n] || 40;
+  let ex = bat[0] - Math.sin(a) * far * 1.6, ey = bat[1] + Math.cos(a) * far * 1.0;
+  if (ey < 44) ey = 44;
+  crack(BAT); T.hit = BAT;
+  key(BAT, bat[0], bat[1], 3);
+  const dur = n === 6 ? 1100 : n === 4 ? 700 + far * 2 : 420 + far * 5;
+  key(BAT + dur, ex, ey, 0, n === 6 ? 110 : n === 0 ? 1 : 3, n === 6 ? 'lin' : 'out3');
+  if (n === 4) snd(BAT + dur * 0.9, 820, 0.12, 0.1, 'sine');
+  if (n === 6) snd(BAT + dur, 220, 0.1, 0.1, 'square');
+  T.label = noball + (n === 6 ? 'SIX' : n === 4 ? 'FOUR' : n === 0 ? 'DOT BALL' : n + (n === 1 ? ' RUN' : ' RUNS'));
+  T.tone = String(n); T.end = BAT + dur + 300;
+  return T;
+}
+let TV_GROUND = null;
+function tvGround() {
+  if (TV_GROUND) return TV_GROUND;
+  let crowd = '';
+  const shirts = ['#d9d4c7', '#c0504d', '#4f81bd', '#e8c547', '#9bbb59', '#f2f2f2', '#8064a2', '#e67e22'];
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 70; i++) crowd += `<circle cx="${f2(i * 4.7 + (row % 2) * 2.3 - 4)}" cy="${f2(8 + row * 5.5)}" r="1.5" fill="${shirts[(i * 3 + row * 5) % shirts.length]}" opacity="${(0.5 + ((i * 7 + row) % 5) * 0.1).toFixed(2)}"/>`;
+  let stripes = '';
+  for (let i = -9; i <= 9; i += 2) stripes += `<polygon class="tv-stripe" points="${160 + i * 9},40 ${160 + (i + 1) * 9},40 ${160 + (i + 1) * 60},200 ${160 + i * 60},200"/>`;
+  TV_GROUND = `<defs><linearGradient id="tv-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1620"/><stop offset="1" stop-color="#1b2a33"/></linearGradient>
+      <linearGradient id="tv-grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b6a3b"/><stop offset="1" stop-color="#3f8c50"/></linearGradient>
+      <linearGradient id="tv-strip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c7b184"/><stop offset="1" stop-color="#dccb9f"/></linearGradient></defs>
+    <rect width="320" height="40" fill="url(#tv-sky)"/>${crowd}
+    <rect class="tv-boards" y="32" width="320" height="8"/>
+    <rect y="40" width="320" height="160" fill="url(#tv-grass)"/>${stripes}
+    <path class="tv-rope" d="M0 44 Q160 41 320 44"/>
+    <polygon points="143,56 177,56 201,200 119,200" fill="url(#tv-strip)" class="tv-pitch"/>
+    <ellipse class="tv-worn" cx="160" cy="86" rx="7" ry="2.8"/><ellipse class="tv-worn" cx="160" cy="168" rx="13" ry="5"/>
+    <path class="tv-crease" d="M138 80H182M132 178H188M149 73.5H171M128.5 190H191.5"/>`;
+  return TV_GROUND;
+}
+const tvStumps = (cx, base, h, w, cls, id) => `<g class="${cls}" id="${id}">${[-1, 0, 1].map(i => `<rect x="${f2(cx + i * w - w * 0.22)}" y="${f2(base - h)}" width="${f2(w * 0.44)}" height="${f2(h)}" rx="${f2(w * 0.2)}"/>`).join('')}<rect class="tv-bails" x="${f2(cx - w * 1.2)}" y="${f2(base - h - w * 0.35)}" width="${f2(w * 2.4)}" height="${f2(w * 0.35)}"/></g>`;
+function tvPlayer(x, y, s, col, opts = {}) {
+  const w = 7 * s, h = 22 * s;
+  const head = opts.helmet ? `<circle cx="${f2(x)}" cy="${f2(y - h - 2.6 * s)}" r="${f2(3 * s)}" fill="#1d2b4a"/><rect x="${f2(x - 2.6 * s)}" y="${f2(y - h - 2 * s)}" width="${f2(5.2 * s)}" height="${f2(1.3 * s)}" fill="#c9ced6"/>`
+    : `<circle cx="${f2(x)}" cy="${f2(y - h - 2.6 * s)}" r="${f2(2.8 * s)}" fill="#e7c3a0"/>`;
+  const px = f2(x + w * 0.45), py = f2(y - h * 0.55);
+  const bat = opts.bat ? `<rect ${opts.batId ? `id="${opts.batId}" data-px="${px}" data-py="${py}"` : ''} x="${px}" y="${py}" width="${f2(1.8 * s)}" height="${f2(h * 0.6)}" rx=".4" fill="#d8b46a" transform="rotate(${opts.swing == null ? 14 : opts.swing} ${px} ${py})"/>` : '';
+  const gloves = opts.gloves ? `<circle cx="${f2(x - w * 0.7)}" cy="${f2(y - h * 0.45)}" r="${f2(1.6 * s)}" fill="#f2f2f2"/><circle cx="${f2(x + w * 0.7)}" cy="${f2(y - h * 0.45)}" r="${f2(1.6 * s)}" fill="#f2f2f2"/>` : '';
+  return `<g class="tv-pl"><ellipse cx="${f2(x + 1.5 * s)}" cy="${f2(y)}" rx="${f2(w * 0.75)}" ry="${f2(1.6 * s)}" class="tv-pshadow"/>
+    <rect x="${f2(x - w * 0.42)}" y="${f2(y - h * 0.45)}" width="${f2(w * 0.36)}" height="${f2(h * 0.45)}" fill="#ecebe4"/><rect x="${f2(x + w * 0.06)}" y="${f2(y - h * 0.45)}" width="${f2(w * 0.36)}" height="${f2(h * 0.45)}" fill="#ecebe4"/>
+    <rect x="${f2(x - w / 2)}" y="${f2(y - h)}" width="${f2(w)}" height="${f2(h * 0.58)}" rx="${f2(2 * s)}" fill="${col}"/>${head}${bat}${gloves}</g>`;
+}
+// the score strip across the top, like on TV: batting side, score, overs (and what is needed), striker, bowler
+function tvBug() {
+  const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
+  if (!I || !M.teams || !M.teams[I.bat].players) return '';
+  const bt = M.teams[I.bat], bw = M.teams[I.bowl];
+  const last = p => p ? esc(p.name.split(' ').slice(-1)[0]) : '';
+  const st = I.batters && I.batters[I.striker], sp = bt.players[I.striker];
+  const bi = I.bowler != null ? I.bowler : I.lastOverBowler, bs = bi != null ? (I.bowlers[bi] || { wkts: 0, runs: 0 }) : null, bp = bi != null ? bw.players[bi] : null;
+  const ov = `${Math.floor(I.balls / 6)}.${I.balls % 6}`;
+  const need = I.target ? `need ${Math.max(0, I.target - I.runs)} off ${Math.max(0, M.overs * 6 - I.balls)}` : `${M.overs} ov`;
+  return `<g class="tv-bug"><rect x="0" y="0" width="320" height="13"/><rect x="0" y="0" width="34" height="13" fill="${bt.color}"/>
+    <text x="17" y="9.3" class="tv-bug-team">${esc(bt.short || '')}</text>
+    <text x="38" y="9.3" class="tv-bug-score">${I.runs}/${I.wkts}</text><text x="70" y="9.3" class="tv-bug-dim">${ov} · ${need}</text>
+    ${sp && st ? `<text x="196" y="9.3" class="tv-bug-name">${last(sp)} <tspan class="tv-bug-score">${st.runs}*</tspan> <tspan class="tv-bug-dim">(${st.balls})</tspan></text>` : ''}
+    ${bp && bs ? `<text x="316" y="9.3" class="tv-bug-name" text-anchor="end">${last(bp)} <tspan class="tv-bug-score">${bs.wkts}-${bs.runs}</tspan></text>` : ''}</g>`;
+}
+const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x="86" y="100" width="148" height="${T.shot.name ? 30 : 22}" rx="4"/><text x="160" y="115.5">${esc(T.label)}</text>${T.shot.name ? `<text x="160" y="126" class="tv-shot">${esc(T.shot.name)}</text>` : ''}</g>`;
+function tvHTML(L, animating) {
+  const T = L && L.tv;
+  const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
+  const fCol = I ? M.teams[I.bowl].color : '#2e86de', bCol = I ? M.teams[I.bat].color : '#c0392b';
+  const t = T ? (animating ? 0 : T.end) : 0;
+  const b = T ? tsample(T.ball, t) : null;
+  const down = T && T.stumps != null && !animating;
+  const kx = T && T.keeper && !animating ? T.keeper.x : 160;
+  const showBall = T && !animating && b;
+  const r = b ? (1.4 + (b.y - 40) / 160 * 2.4) * (1 + b.h * 0.004) : 2;
+  const banner = T && !animating && T.label ? tvBanner(T) : `<g class="tv-banner" id="tv-banner" opacity="0"></g>`;
+  const shake = state.fresh && T && T.tone === 'W' ? ' shake' : '';
+  return `<div class="view-wrap tv-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}"><svg class="tv" viewBox="0 0 320 200" aria-label="The match on TV, from behind the bowler">
+    ${tvGround()}
+    ${tvBug()}
+    <g id="tv-keeper" transform="translate(${f2(kx - 160)} 0)">${tvPlayer(160, 62, 0.62, fCol, { gloves: true, helmet: true })}</g>
+    ${tvStumps(160, 74, 13, 3.4, 'tv-stumps far' + (down ? ' down' : ''), 'tv-far')}
+    ${tvPlayer(169, 79, 0.78, bCol, { helmet: true, bat: true, batId: 'tv-batter', swing: T && !animating ? T.shot.pose : 14 })}
+    ${tvPlayer(138, 186, 0.95, bCol, { helmet: true, bat: true, swing: 30 })}
+    ${tvStumps(160, 190, 18, 5, 'tv-stumps near', 'tv-near')}
+    <g id="tv-bowler" transform="translate(0 ${T && !animating ? 0 : 26})">${tvPlayer(178, 198, 1.15, fCol)}</g>
+    <ellipse class="tv-shadow" id="tv-shadow" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y) : 0}" rx="${f2(r)}" ry="${f2(r * 0.45)}" opacity="${showBall && b.h > 0.5 ? 0.5 : 0}"/>
+    <circle class="tv-ball" id="tv-ball" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y - b.h * 0.6) : 0}" r="${f2(r)}" opacity="${showBall ? 1 : 0}"/>
+    ${banner}
+  </svg></div>`;
+}
+function animateTv(box, L) {
+  const T = L.tv;
+  if (!T || reducedMotion()) return new Promise(r => setTimeout(r, 200));
+  const q = id => box.querySelector('#tv-' + id);
+  const ball = q('ball'), sh = q('shadow'), bowler = q('bowler'), keeper = q('keeper'), far = q('far'), ban = q('banner'), bat = q('batter');
+  const wrap = box.querySelector('.view-wrap');
+  if (wrap) wrap.onclick = () => { state.skipAnim = true; };
+  const fired = new Set(), t0 = performance.now();
+  return new Promise(done => {
+    const frame = now => {
+      if (!ball.isConnected) return done();
+      let t = (now - t0) * 1.15;
+      if (state.skipAnim) t = T.end;
+      const run = Math.min(1, t / T.bowler);
+      bowler.setAttribute('transform', `translate(${f2(-4 * run)} ${f2(26 * (1 - run) - (t > T.bowler ? Math.min(6, (t - T.bowler) / 60) : 0))})`);
+      const b = tsample(T.ball, t), live = t >= 300;
+      const r = (1.4 + (b.y - 40) / 160 * 2.4) * (1 + b.h * 0.004);
+      ball.setAttribute('opacity', live ? 1 : 0);
+      ball.setAttribute('cx', f2(b.x)); ball.setAttribute('cy', f2(b.y - b.h * 0.6)); ball.setAttribute('r', f2(r));
+      sh.setAttribute('cx', f2(b.x)); sh.setAttribute('cy', f2(b.y)); sh.setAttribute('rx', f2(r)); sh.setAttribute('ry', f2(r * 0.45)); sh.setAttribute('opacity', live && b.h > 0.5 ? 0.45 : 0);
+      // the batter's stroke: from the stance into the shot around the moment the ball arrives
+      if (bat) { const u = Math.max(0, Math.min(1, (t - (T.bat - 110)) / 230)), e = VEASE.out(u), ang = 14 + (T.shot.pose - 14) * e;
+        bat.setAttribute('transform', `rotate(${f2(ang)} ${bat.dataset.px} ${bat.dataset.py})`); }
+      if (T.keeper && t >= T.keeper.t) keeper.setAttribute('transform', `translate(${f2((T.keeper.x - 160) * Math.min(1, (t - T.keeper.t) / 160))} 0)`);
+      if (T.stumps != null && t >= T.stumps && !fired.has('st')) { fired.add('st'); far.classList.add('down'); }
+      T.snd.forEach((s, i) => { if (t >= s[0] && !fired.has(i)) { fired.add(i); if (!state.skipAnim) sfx(s[1], s[2], s[3], s[4]); } });
+      if (t >= T.end) {
+        if (T.label) ban.outerHTML = tvBanner(T);
+        return done();
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
 // ======================= hooks used by play.js / core.js =======================
 // called once per ball, before the animation: decides the dice faces or the field plan
 function prepareView(L) {
@@ -353,10 +548,11 @@ function prepareView(L) {
     L.dicePos = [{ x: vrnd(18, 34), y: vrnd(18, 42) }, { x: vrnd(52, 66), y: vrnd(22, 48) }];
     if (L.dice) state.lastDice = L.dice;
   } else if (v === 'field') L.field = fieldPlan(L.ev, L.batMode);
+  else if (v === 'tv') L.tv = tvPlan(L.ev);
 }
 function viewHTML(L, animating) {
-  return viewMode() === 'dice' ? diceHTML(L, animating) : fieldHTML(L, animating);
+  return viewMode() === 'dice' ? diceHTML(L, animating) : viewMode() === 'tv' ? tvHTML(L, animating) : fieldHTML(L, animating);
 }
 function animateView(box, L) {
-  return viewMode() === 'dice' ? animateDice(box, L) : animateField(box, L);
+  return viewMode() === 'dice' ? animateDice(box, L) : viewMode() === 'tv' ? animateTv(box, L) : animateField(box, L);
 }

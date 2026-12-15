@@ -124,10 +124,12 @@ const VIEWS = [
   { id: 'needle', name: 'Needle', text: 'The odds bar and a needle that stops on the result.' },
   { id: 'dice', name: 'Dice', text: 'Two dice roll and their total gives the ball.' },
   { id: 'field', name: 'Field', text: 'The ball played out on the field, with fielders and running.' },
+  { id: 'tv', name: 'TV', text: 'The TV camera behind the bowler: run-up, delivery and where the ball goes.' },
 ];
 const VIEW_ICON = {
   needle: '<svg viewBox="0 0 60 30"><rect x="2" y="10" width="14" height="12" rx="2" fill="var(--o-dot)"/><rect x="16" y="10" width="12" height="12" fill="var(--o-1)"/><rect x="28" y="10" width="8" height="12" fill="var(--o-2)"/><rect x="36" y="10" width="10" height="12" fill="var(--o-4)"/><rect x="46" y="10" width="6" height="12" fill="var(--o-6)"/><rect x="52" y="10" width="6" height="12" rx="2" fill="var(--o-w)"/><rect x="33" y="5" width="2" height="22" fill="#fff"/></svg>',
   dice: '<svg viewBox="0 0 60 30"><rect x="12" y="5" width="18" height="18" rx="4" fill="#f6f1e3" transform="rotate(-12 21 14)"/><circle cx="17" cy="11" r="1.8" fill="#222"/><circle cx="25" cy="17" r="1.8" fill="#222"/><rect x="32" y="8" width="18" height="18" rx="4" fill="#f6f1e3" transform="rotate(10 41 17)"/><circle cx="37" cy="13" r="1.8" fill="#222"/><circle cx="41" cy="17" r="1.8" fill="#222"/><circle cx="45" cy="21" r="1.8" fill="#222"/></svg>',
+  tv: '<svg viewBox="0 0 60 30"><rect x="6" y="3" width="48" height="24" rx="3" fill="#2b6a3b"/><rect x="6" y="3" width="48" height="5" rx="2" fill="#1b2a33"/><polygon points="28,9 32,9 36,27 24,27" fill="#d6c296"/><rect x="29" y="8" width="2" height="3" fill="#f3ecd8"/><circle cx="31" cy="18" r="1.3" fill="#fff"/><rect x="38" y="19" width="4" height="8" rx="1" fill="#2e86de"/></svg>',
   field: '<svg viewBox="0 0 60 30"><circle cx="30" cy="15" r="14" fill="#1f5134"/><circle cx="30" cy="15" r="12.5" fill="none" stroke="#f3ecd8" stroke-width=".7" stroke-dasharray="1.5 1.5"/><rect x="28.8" y="10" width="2.4" height="10" fill="#c9b48a"/><circle cx="22" cy="9" r="1.4" fill="#e8efe9"/><circle cx="38" cy="10" r="1.4" fill="#e8efe9"/><circle cx="21" cy="20" r="1.4" fill="#e8efe9"/><circle cx="39" cy="21" r="1.4" fill="#e8c547"/><line x1="30" y1="19" x2="39" y2="21" stroke="var(--o-4)" stroke-width="1"/></svg>',
 };
 function renderSettings() {
