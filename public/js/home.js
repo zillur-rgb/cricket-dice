@@ -190,14 +190,14 @@ function compCardHTML(kind) {
     ? `16 German states in two divisions · 7 players each · ${cfg.overs} overs · last man stands · 2 up, 2 down every season`
     : kind === 'liga'
       ? (comp && comp.divisions && comp.divisions[4]
-        ? `24 city clubs in four divisions of 6 · 5 players each · 6 overs · 1 up, 1 down and a play-off every season`
+        ? `24 city clubs in four divisions of 6 · 5 players each · 7 overs, everyone bowls · 1 up, 1 down and a play-off every season`
         : comp && comp.divisions && comp.divisions[1].length === 8
         ? `24 city clubs in three divisions of 8 · 5 players each · 6 overs · 2 up, 2 down every season`
         : comp && comp.divisions && comp.divisions[1].length === 6
         ? `18 city clubs in three divisions of 6 · the same squads as the Städtepokal · ${cfg.overs} overs · 2 up, 2 down every season`
         : `21 city clubs in three divisions of 7 · the same squads as the Städtepokal · ${cfg.overs} overs · 2 up, 2 down every season`)
       : comp && comp.format === 'v4'
-        ? `24 city clubs · 5 players each · 6 overs · 6 groups of 4, then Round of 16, quarterfinals, semifinals and final`
+        ? `24 city clubs · 5 players each · 7 overs, everyone bowls · 6 groups of 4, then Round of 16, quarterfinals, semifinals and final`
         : comp && comp.format === 'v2'
         ? `20 city clubs · 6 players each · ${cfg.overs} overs · 5 groups of 4, a second round of 2 groups, then semifinals`
         : `21 city clubs · 6 players each · ${cfg.overs} overs · 7 groups of 3, then Round of 16, quarterfinals, semifinals and final`;
