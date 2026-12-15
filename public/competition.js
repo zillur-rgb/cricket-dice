@@ -110,20 +110,25 @@
   // fixed order by bowling rating: overs 1-6 go to 3rd, best, 2nd, best, 2nd, best (1 + 3 + 2 overs).
   // A bowler's 2nd over is 35 rating points weaker, the 3rd is fresh again. The Städtepokal scores more than the
   // Städteliga (an innings about 65 against 55); a Städtepokal batter retires not out after 14 balls.
+  // From the re-drafted club season 5: 7 overs and everyone bowls. The two best bowlers (by bowling rating) bowl
+  // 2 overs each, the other three 1 each, in the order best, 5th, 2nd, 4th, 3rd, 2nd, best. A main bowler's 2nd
+  // over costs 15 bowling; the other three bowl at -15 when their bowling rating is above 50 (50 or less: as it is).
   const V5 = {
-    overs: 6, maxOversPerBowler: 3, secondOverPenalty: 35, tiredOnce: true, pattern: [2, 0, 1, 0, 1, 0],
-    // tuned by simulation: Städtepokal innings about 65, Städteliga about 55 (the totals of Seasons 3-5),
-    // both about 1.3 wickets an innings
-    cup: { maxBallsPerBatter: 14, scoring: 0.97, wicketFactor: 0.6 },
-    liga: { maxBallsPerBatter: null, scoring: 0.77, wicketFactor: 0.67 },
+    overs: 7, maxOversPerBowler: 2, secondOverPenalty: 15, tiredOnce: true, pattern: [0, 4, 1, 3, 2, 1, 0],
+    partTime: { over: 50, cut: 15 },
+    // tuned by simulation to the same rate per over as the 6-over seasons: Städtepokal innings about 76,
+    // Städteliga about 64, both about 1.5 wickets an innings
+    cup: { maxBallsPerBatter: 15, scoring: 0.92, wicketFactor: 0.7 },
+    liga: { maxBallsPerBatter: null, scoring: 0.72, wicketFactor: 0.76 },
   };
   const v5Comp = c => !!(c && c.rules === 'v5');
   // the fixed bowling order of one side: the bowlers ranked by bowling rating (best first) laid on the pattern
   function v5BowlOrder(team) {
-    const ranked = team.players.map((p, i) => ({ p, i })).filter(x => !x.p.noBowl).sort((a, b) => b.p.bowl - a.p.bowl || a.i - b.i).map(x => x.i);
+    const ranked = v5Ranked(team);
     if (!ranked.length) return null;
     return V5.pattern.map(k => ranked[Math.min(k, ranked.length - 1)]);
   }
+  const v5Ranked = team => team.players.map((p, i) => ({ p, i })).filter(x => !x.p.noBowl).sort((a, b) => b.p.bowl - a.p.bowl || a.i - b.i).map(x => x.i);
   // Club season 5 starts again from the draft (15 Dec 2026): both competitions of club season 5 are deleted, the
   // squads go back to how Season 4 ended, and the draft runs again with nobody kept and the club ranking deciding
   // the order (rank 1 first, snake). db.clubs.redo5 marks it done, so it can't repeat.
@@ -907,7 +912,7 @@
           bat: Math.max(5, Math.min(99, p.bat + f.bat)), bowl: Math.max(5, Math.min(99, p.bowl + f.bowl)),
           baseBat: p.bat, baseBowl: p.bowl, form: f,
           // the two openers don't bowl; from Season 5 (v4) they bowl one over each
-          ...(v4Comp(comp) ? { opener: i < 2, ...(i < 2 ? { maxOvers: 1 } : {}) } : { noBowl: i < 2 }),
+          ...(v5Comp(comp) ? { opener: i < 2 } : v4Comp(comp) ? { opener: i < 2, ...(i < 2 ? { maxOvers: 1 } : {}) } : { noBowl: i < 2 }),
         };
       });
     return { id: t.id, name: t.name, short: t.short, color: t.color, players };
@@ -2270,6 +2275,8 @@
         lastManStands: true, secondOverPenalty: comp.secondOverPenalty, tiredOnce: true,
         wicketFactor: comp.wicketFactor || null, scoring: comp.scoring || null,
         bowlOrder: teams.map(v5BowlOrder), teams,
+        // the two main bowlers of each side; everyone else bowls at -15 above a bowling rating of 50
+        bowlCut: { main: teams.map(t => v5Ranked(t).slice(0, 2)), over: V5.partTime.over, by: V5.partTime.cut },
       });
     }
     // openers don't bowl, so the other players may need a second over (Städtepokal: 4 bowlers, 6 overs)

@@ -149,6 +149,8 @@
       tiredOnce: !!cfg.tiredOnce,                         // the penalty counts for a bowler's 2nd over only (not the 3rd)
       // a fixed bowling order: for each side, who bowls over 1, 2, 3 … (the bowler is never chosen)
       bowlOrder: cfg.bowlOrder || null,
+      // part-time bowlers: { main: [[idx, idx], [idx, idx]], over, by } = anyone but a side's main bowlers bowls at -by above a rating of over
+      bowlCut: cfg.bowlCut || null,
       pitch: cfg.pitch || 'balanced',
       teams: [teamA, teamB],
       innings: [],
@@ -344,7 +346,8 @@
     const p = match.teams[inn.bowl].players[idx];
     const st = inn.bowlers[idx];
     const tired = match.secondOverPenalty && !inn.superOver && st && st.balls >= 6 && !(match.tiredOnce && st.balls >= 12);
-    return Math.max(5, p.bowl - (tired ? match.secondOverPenalty : 0));
+    const cut = match.bowlCut && match.bowlCut.main && match.bowlCut.main[inn.bowl] && !match.bowlCut.main[inn.bowl].includes(idx) && p.bowl > match.bowlCut.over ? match.bowlCut.by : 0;
+    return Math.max(5, p.bowl - (tired ? match.secondOverPenalty : 0) - cut);
   }
 
   function ballProbabilities(match, batMode, bowlPlan) {
