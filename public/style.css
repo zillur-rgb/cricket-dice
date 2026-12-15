@@ -1128,3 +1128,29 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 .l5-cup { color: var(--teal); }
 .l5 .lgp { margin-right: 2px; }
 .ps-team { white-space: nowrap; }
+
+/* TV view: the broadcast camera behind the bowler */
+.tv { display: block; width: 100%; max-width: min(640px, 100%); margin: 0 auto; border-radius: 10px; }
+.tv-boards { fill: #0b3d2a; stroke: #e8c547; stroke-width: .5; }
+.tv-stripe { fill: rgba(255,255,255,.045); }
+.tv-rope { fill: none; stroke: #f7f3e8; stroke-width: 1; }
+.tv-pitch { stroke: rgba(0,0,0,.15); stroke-width: .4; }
+.tv-worn { fill: rgba(120,90,50,.25); }
+.tv-crease { fill: none; stroke: #fbf8f0; stroke-width: .7; }
+.tv-stumps rect { fill: #f3ecd8; }
+.tv-stumps .tv-bails { fill: #e8c547; }
+.tv-stumps.far.down { transform: rotate(-14deg) translate(-2px, 1px); transform-box: fill-box; transform-origin: bottom center; transition: transform .25s ease-out; }
+.tv-stumps.far.down rect { fill: var(--o-w); }
+.tv-stumps.far.down .tv-bails { transform: translate(-6px, -5px) rotate(-40deg); transform-box: fill-box; transition: transform .3s ease-out; }
+.tv-pshadow, .tv-shadow { fill: rgba(0,0,0,.3); }
+.tv-ball { fill: #fff; stroke: #b8262a; stroke-width: .6; }
+.tv-banner rect { fill: rgba(12,26,20,.88); stroke: var(--line); stroke-width: .6; }
+.tv-banner text { fill: #fff; font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .5px; text-anchor: middle; }
+.tv-banner.tv-W rect { fill: var(--o-w); stroke: none; } .tv-banner.tv-6 rect { fill: var(--o-6); stroke: none; } .tv-banner.tv-6 text { fill: #16140f; }
+.tv-banner.tv-4 rect { fill: var(--o-4); stroke: none; } .tv-banner.tv-x rect { fill: #e8a047; stroke: none; } .tv-banner.tv-x text { fill: #16140f; }
+.tv-bug rect { fill: rgba(8,14,18,.92); }
+.tv-bug text { font-family: var(--body); font-size: 7.2px; fill: #eef3ea; }
+.tv-bug .tv-bug-team { font-weight: 800; text-anchor: middle; fill: #fff; }
+.tv-bug .tv-bug-score, .tv-bug tspan.tv-bug-score { font-weight: 800; fill: #fff; }
+.tv-bug .tv-bug-dim, .tv-bug tspan.tv-bug-dim { fill: #9bb3a3; }
+.tv-banner text.tv-shot { font-size: 8px; font-weight: 600; letter-spacing: .3px; opacity: .9; }
