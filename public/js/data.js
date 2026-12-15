@@ -251,6 +251,16 @@ async function openProfile() {
       // this device has results that never reached the database: keep them and upload them now
       useOfflineCopy(copy);
       db = state.db;
+      // ...but a season that moved on online (results this copy doesn't have, and none of its own) is
+      // taken from the database, so an old copy can't bring back an older version of it
+      for (const oc of j.competitions || []) {
+        const k = db.competitions.findIndex(c => c.id === oc.id);
+        if (k < 0) continue;
+        const mine = resultIds(db.competitions[k]), theirs = resultIds(oc);
+        if (sameSetup(db.competitions[k], oc) && [...mine].every(id => theirs.has(id)) && (theirs.size > mine.size || db.competitions[k].rules !== oc.rules)) {
+          const { seq, ...rest } = oc; db.competitions[k] = rest;
+        }
+      }
       // ...and a match in progress saved from another device since, if it is newer than this device's
       for (const oc of j.competitions || []) {
         const mine = oc.live && db.competitions.find(c => c.id === oc.id);
@@ -276,8 +286,74 @@ async function openProfile() {
   state.screen = 'home';
   updateProfileButton();
   render();
+  const lost = copy && copy.db && !copy.dirty ? missingFrom(copy.db, db) : [];
+  if (lost.length) { offerRestore(lost, 'This device'); return true; }      // keeps this device's copy until you choose
   if (state.unsynced) syncNow(true); else writeOfflineCopy(false);
   return true;
+}
+
+// ---------- Putting back matches that went missing online ----------
+const resultIds = c => new Set((c.fixtures || []).filter(f => f.result).map(f => f.id));
+const sameSetup = (a, b) => a.kind === b.kind && a.season === b.season && (a.fixtures || []).length === (b.fixtures || []).length;
+// a running season that a backup (this device's saved copy, or a downloaded history.json) has further than
+// the online version: every result online is in the backup too, and the backup has more
+function missingFrom(backup, db) {
+  const out = [];
+  for (const bc of backup.competitions || []) {
+    const oc = db.competitions.find(c => c.id === bc.id);
+    if (!oc || oc.status === 'complete' || !sameSetup(bc, oc)) continue;
+    const b = resultIds(bc), o = resultIds(oc);
+    if (b.size <= o.size || [...o].some(id => !b.has(id))) continue;
+    const have = new Set(db.matches.map(m => m.id));
+    const matches = (backup.matches || []).filter(m => m.compId === bc.id && !have.has(m.id));
+    if (matches.length) out.push({ comp: bc, matches });
+  }
+  return out;
+}
+function offerRestore(lost, from) {
+  const n = lost.reduce((s, x) => s + x.matches.length, 0);
+  const list = lost.map(x => `<li>${esc(x.comp.name)} S${x.comp.season}: ${x.matches.length} match${x.matches.length === 1 ? '' : 'es'}</li>`).join('');
+  modalCard.innerHTML = `<div id="restore-pop"><h2>${n} match${n === 1 ? '' : 'es'} missing online</h2>
+    <p class="muted" style="font-size:14px;line-height:1.5">${esc(from)} has results that are not in your online history any more:</p><ul>${list}</ul>
+    <p class="muted" style="font-size:14px;line-height:1.5">Put them back? The season continues from there, on every device.</p>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:14px"><button class="primary" id="rs-yes">Put them back</button><button class="secondary" id="rs-no">Leave them out</button></div></div>`;
+  modal.hidden = false;
+  document.getElementById('rs-yes').onclick = async () => {
+    modal.hidden = true;
+    const db = state.db;
+    for (const { comp, matches } of lost) {
+      const k = db.competitions.findIndex(c => c.id === comp.id);
+      const { seq, ...rest } = JSON.parse(JSON.stringify(comp));
+      db.competitions[k] = { ...rest, live: null };
+      db.matches.push(...matches.map(({ seq: s, ...m }) => m));
+    }
+    db.matches.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    db.stats = C.computeStats(db);
+    if (state.ctx && lost.some(x => x.comp.id === state.ctx.compId)) { state.match = null; state.ctx = null; }
+    await save();
+    state.screen = 'home'; render();
+    showToast(`${n} match${n === 1 ? '' : 'es'} put back`);
+  };
+  document.getElementById('rs-no').onclick = () => { modal.hidden = true; writeOfflineCopy(false); };
+}
+// History page: put back matches from a downloaded history.json
+function restoreFromFile() {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      let backup = null;
+      try { backup = JSON.parse(r.result); } catch (_) { backup = null; }
+      if (!backup || !backup.competitions || !backup.matches) { showToast('That is not a Cricket Dice history file.', true); return; }
+      const lost = missingFrom(backup, state.db);
+      if (!lost.length) { showToast('Nothing to put back: everything in that file is already in your history.'); return; }
+      offerRestore(lost, 'The file ' + f.name);
+    };
+    r.readAsText(f);
+  };
+  inp.click();
 }
 
 function updateProfileButton() {
@@ -602,18 +678,6 @@ function applyFixes(db) {
   const r = C.applyRenames(db);
   if (r) { changed = true; if (state.savedIds) for (const id of r.matches) state.savedIds.delete(id); }
   if (ratingsAfterSeason(db)) changed = true;
-  // Season 5 was started with 8 overs: it starts again with the 6-over rules (its matches so far are deleted)
-  const v5 = C.restartAsV5(db);
-  if (v5) {
-    changed = true;
-    state.pendingDeletes = (state.pendingDeletes || []).concat(v5.comps);
-    if (state.compHash) for (const id of v5.comps) delete state.compHash[id];
-    if (state.savedIds) for (const id of v5.removed) state.savedIds.delete(id);
-    // a half-played 8-over match is not carried over
-    if (state.ctx && v5.comps.includes(state.ctx.compId)) { state.match = null; state.ctx = null; }
-    try { const k = liveKey(), L = JSON.parse(localStorage.getItem(k) || 'null'); if (L && L.ctx && v5.comps.includes(L.ctx.compId)) localStorage.removeItem(k); } catch (_) { /* ignore */ }
-    setTimeout(() => showToast('Season 5 starts again: 6 overs, fixed bowling order'), 1500);
-  }
   return changed;
 }
 // a finished club season (from Season 5 on) moves the ratings; say so once

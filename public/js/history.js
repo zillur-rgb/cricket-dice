@@ -99,7 +99,7 @@ function renderHistory() {
   app.innerHTML = `<section>
     <div class="setup-hero"><h1>History</h1><p>Every season of both competitions, with finals, semifinals and leading players.${state.store === 'cloud' ? ' Stored in your MongoDB database.' : state.store === 'server' ? ' Stored in data/history.json.' : ''}</p>
       <div class="btn-row" style="justify-content:flex-start;margin-top:12px">
-        ${state.store !== 'local' ? '<button class="secondary" id="btn-download">Download history.json</button>' : ''}
+        ${state.store !== 'local' ? '<button class="secondary" id="btn-download">Download history.json</button><button class="secondary" id="btn-restore-file">Put back matches from a history.json</button>' : ''}
         <button class="secondary danger-ghost" id="btn-reset">Reset all history</button>
       </div></div>
     ${hallOfFameHTML()}
@@ -111,6 +111,7 @@ function renderHistory() {
   app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openComp(b.dataset.open));
   app.querySelectorAll('[data-match]').forEach(b => b.onclick = () => openMatchCard(b.dataset.match));
   const dl = document.getElementById('btn-download'); if (dl) dl.onclick = downloadHistory;
+  const rf = document.getElementById('btn-restore-file'); if (rf) rf.onclick = restoreFromFile;
   document.getElementById('btn-reset').onclick = () => confirmBox({
     title: 'Reset all history?',
     text: `This permanently deletes every season, scorecard and player stat (${db.matches.length} matches)${state.store === 'cloud' ? ` in ${state.profile.name}'s profile. Other profiles are not touched` : ''}. The 120 players and their teams stay. It can't be undone.`,

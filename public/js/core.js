@@ -10,7 +10,7 @@ const modalCard = document.getElementById('modal-card');
 // Tap outside a popup (or press Escape) to close it. Popups that need an answer stay open:
 // choosing the next bowler, the end-of-over popup and the two-devices question.
 function closeModalSoft() {
-  if (modal.hidden || modalCard.querySelector('.bowler-list, #over-pop, #cf-mine')) return;
+  if (modal.hidden || modalCard.querySelector('.bowler-list, #over-pop, #restore-pop, #cf-mine')) return;
   if (state.modalBack) { const back = state.modalBack; state.modalBack = null; back(); return; }
   // record and Team of the Round pop-ups lead on to the next pop-up (and the season's award ceremony)
   const cont = modalCard.querySelector('#nr-close, #totr-close');
