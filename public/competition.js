@@ -2349,7 +2349,8 @@
     GIVEN_NAMES, WRESTLERS, STATES, CITIES, COMPS, STAGE_LABEL,
     buildWorld, newDB, playerMap, teamOf, activeComp, lastComp, engineTeam,
     startCompetition, POM, redoDraft5, ligaDivs,
-    restartSeason5: () => null, regroupLiga5: () => null,     // retired one-time fixes (kept so an older page still loads) V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
+    restartSeason5: () => null, regroupLiga5: () => null,     // retired one-time fixes (kept so an older page still loads)
+    V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
     buildMatch, simulateFixture, pendingFixtures, orderedPending, nextClubFixture, playSlot, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
