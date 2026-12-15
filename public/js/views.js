@@ -243,27 +243,66 @@ function tsample(keys, t) {
   const z = keys[keys.length - 1]; return { x: z.x, y: z.y, h: z.h || 0 };
 }
 const f2 = v => v.toFixed(2);
+// the ground (everything that doesn't move), built once
+let FV_GROUND = null;
+function fvGround() {
+  if (FV_GROUND) return FV_GROUND;
+  let crowd = '';
+  // the crowd: three rows of spectators in mixed colours
+  const shirts = ['#d9d4c7', '#c0504d', '#4f81bd', '#e8c547', '#9bbb59', '#f2f2f2', '#8064a2', '#e67e22'];
+  for (let row = 0; row < 3; row++) {
+    const r = 119.8 + row * 2.4, n = 150 + row * 12;
+    for (let i = 0; i < n; i++) {
+      const a = (i + row * 0.5) / n * Math.PI * 2;
+      crowd += `<circle cx="${f2(Math.sin(a) * r)}" cy="${f2(-Math.cos(a) * r)}" r="1.05" fill="${shirts[(i * 5 + row * 3) % shirts.length]}" opacity="${(0.55 + ((i * 13) % 5) * 0.09).toFixed(2)}"/>`;
+    }
+  }
+  let stripes = '';
+  for (let x = -120; x < 120; x += 15) stripes += `<rect x="${x}" y="-120" width="7.5" height="240" class="fv-stripe"/>`;
+  FV_GROUND = `<defs>
+      <radialGradient id="fv-grass" r="0.5"><stop offset="0" stop-color="#3f8a4f"/><stop offset=".6" stop-color="#2f7440"/><stop offset="1" stop-color="#215a31"/></radialGradient>
+      <linearGradient id="fv-strip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b59a68"/><stop offset=".18" stop-color="#d6c296"/><stop offset=".5" stop-color="#dccb9f"/><stop offset=".82" stop-color="#d6c296"/><stop offset="1" stop-color="#b59a68"/></linearGradient>
+      <clipPath id="fv-clip"><circle r="118"/></clipPath>
+    </defs>
+    <circle class="fv-stand" r="126"/>${crowd}
+    <circle r="118" fill="url(#fv-grass)"/>
+    <g clip-path="url(#fv-clip)">${stripes}</g>
+    <circle class="fv-rope" r="110"/><circle class="fv-ring" r="60"/>
+    <rect class="fv-square" x="-14" y="-30" width="28" height="60" rx="3"/>
+    <rect class="fv-pitch" x="-4.5" y="-26" width="9" height="52" rx="1" fill="url(#fv-strip)"/>
+    <ellipse class="fv-worn" cx="0" cy="-17" rx="2.6" ry="4"/><ellipse class="fv-worn" cx="0" cy="17" rx="2.6" ry="4"/>
+    <path class="fv-crease" d="M-6 -19.3H6M-6 19.3H6M-2.9 -22H2.9M-2.9 22H2.9M-2.9 -24V-19.3M2.9 -24V-19.3M-2.9 24V19.3M2.9 24V19.3"/>
+`;
+  return FV_GROUND;
+}
 function fieldHTML(L, animating) {
   const T = L && L.field;
   const bm = T ? T.fs : (state.bat || 'normal');
   const fs = FIELD_SETS[bm] || FIELD_SETS.normal;
   const t = T ? (animating ? 0 : T.end) : 0;
   const P = id => { const k = T && T.pl[id]; if (k) { const s = tsample(k, t); return [s.x, s.y]; } return id[0] === 'f' ? [fs[+id.slice(1)][1], fs[+id.slice(1)][2]] : FHOME[id]; };
-  const fig = (id, cls, r) => { const [x, y] = P(id); return `<g id="fv-${id}" transform="translate(${f2(x)} ${f2(y)})"><circle class="${cls}${T && !animating && T.go.includes(id) ? ' go' : ''}" r="${r}"/></g>`; };
+  // team colours: the fielding side and the batting side of the innings being played
+  const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
+  const fCol = I ? M.teams[I.bowl].color : '#e8efe9', bCol = I ? M.teams[I.bat].color : '#f2c94c';
+  const fig = (id, cls, r) => {
+    const [x, y] = P(id), bat = cls === 'fv-b';
+    const go = T && !animating && T.go.includes(id) ? ' go' : '';
+    const extra = id === 'keeper' ? `<circle class="fv-glove" cx="-2.6" cy="-2.6" r="1.2"/><circle class="fv-glove" cx="2.6" cy="-2.6" r="1.2"/>` : '';
+    return `<g id="fv-${id}" transform="translate(${f2(x)} ${f2(y)})"><ellipse class="fv-pshadow" cx="1.4" cy="1.6" rx="${r}" ry="${f2(r * 0.8)}"/><ellipse class="fv-body ${cls}${go}" rx="${r}" ry="${f2(r * 0.78)}" style="--tc:${bat ? bCol : fCol}"/>${extra}<circle class="${bat ? 'fv-helmet' : 'fv-head'}" r="${f2(r * 0.45)}"/></g>`;
+  };
   const k = L && L.ev ? viewKey(L.ev) : null;
   const b = T ? tsample(T.ball, t) : null;
   const showBall = T && !animating;
   const trail = T && T.hit != null && !animating && b ? `<line class="fv-trail seg-stroke-${k}" x1="-3" y1="17" x2="${f2(b.x)}" y2="${f2(b.y)}"/>` : `<line class="fv-trail seg-stroke-${k}" id="fv-trail" x1="-3" y1="17" x2="-3" y2="17" opacity="0"/>`;
   const bailsOff = T && T.bails && !animating;
   const shake = state.fresh && k === 'W' ? ' shake' : '';
-  return `<div class="view-wrap field-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}" style="cursor:pointer"><svg class="fv" viewBox="-125 -125 250 250" aria-label="The field from above">
-    <circle class="fv-out" r="118"/><circle class="fv-in" r="60"/><circle class="fv-rope" r="110"/><circle class="fv-ring" r="60"/>
-    <rect class="fv-pitch" x="-5" y="-25" width="10" height="50" rx="1.5"/>
+  return `<div class="view-wrap field-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}" style="cursor:pointer"><svg class="fv" viewBox="-127 -127 254 254" aria-label="The field from above">
+    ${fvGround()}
     <rect class="fv-stump" x="-2.6" y="-22.8" width="5.2" height="1.6"/><rect class="fv-stump${bailsOff ? ' down' : ''}" x="-2.6" y="21.2" width="5.2" height="1.6"/>
     <rect class="fv-bail" id="fv-bail0" x="-2.6" y="21.4" width="2.6" height="1.2" ${bailsOff ? 'transform="translate(-8 9) rotate(-200 -1.3 22)"' : 'opacity="0"'}/>
     <rect class="fv-bail" id="fv-bail1" x="0" y="21.4" width="2.6" height="1.2" ${bailsOff ? 'transform="translate(7 10) rotate(240 1.3 22)"' : 'opacity="0"'}/>
     ${trail}
-    ${fs.map((_, i) => fig('f' + i, 'fv-f', 4.2)).join('')}${fig('keeper', 'fv-f', 4.2)}${fig('bowler', 'fv-f', 4.2)}${fig('ns', 'fv-b', 3.2)}${fig('st', 'fv-b', 3.2)}
+    ${fs.map((_, i) => fig('f' + i, 'fv-f', 4.8)).join('')}${fig('keeper', 'fv-f', 4.8)}${fig('bowler', 'fv-f', 4.8)}${fig('ns', 'fv-b', 3.8)}${fig('st', 'fv-b', 3.8)}
     <ellipse class="fv-shadow" id="fv-shadow" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y + 0.6) : 0}" rx="3" ry="1.6" opacity="${showBall && b.h > 0.5 ? 0.6 : 0}"/>
     <circle class="fv-ball" id="fv-ball" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y - b.h * 0.55) : 0}" r="3" opacity="${showBall ? 1 : 0}"/>
   </svg></div>`;
@@ -288,14 +327,14 @@ function animateField(box, L) {
       sh.setAttribute('cx', f2(b.x)); sh.setAttribute('cy', f2(b.y + 0.6)); sh.setAttribute('opacity', b.h > 0.5 ? Math.max(0.3, 1 - b.h * 0.015) : 0);
       if (T.hit != null && t >= T.hit) { tr.setAttribute('opacity', 0.9); tr.setAttribute('x2', f2(b.x)); tr.setAttribute('y2', f2(b.y)); }
       for (const id in T.pl) { const p = tsample(T.pl[id], t), e = q(id); if (e) e.setAttribute('transform', `translate(${f2(p.x)} ${f2(p.y)})`); }
-      if (T.hit != null && t >= T.hit) for (const id of T.go) { const e = q(id); if (e) e.firstElementChild.classList.add('go'); }
+      if (T.hit != null && t >= T.hit) for (const id of T.go) { const e = q(id); if (e) e.querySelector('.fv-body').classList.add('go'); }
       if (T.bails && t >= T.bails.t) {
         const u = Math.min(1, (t - T.bails.t) / 380), e = VEASE.out(u);
         q('bail0').setAttribute('opacity', 1); q('bail1').setAttribute('opacity', 1);
         q('bail0').setAttribute('transform', `translate(${-8 * e} ${9 * e}) rotate(${-200 * e} -1.3 22)`);
         q('bail1').setAttribute('transform', `translate(${7 * e} ${10 * e}) rotate(${240 * e} 1.3 22)`);
       }
-      if (T.catchAt && t >= T.catchAt.t && !fired.has('catch')) { fired.add('catch'); const e = q(T.catchAt.id); if (e) { const c = e.firstElementChild; c.classList.remove('pop'); void c.getBBox(); c.classList.add('pop'); } }
+      if (T.catchAt && t >= T.catchAt.t && !fired.has('catch')) { fired.add('catch'); const e = q(T.catchAt.id); if (e) { const c = e.querySelector('.fv-body'); c.classList.remove('pop'); void c.getBBox(); c.classList.add('pop'); } }
       T.snd.forEach((s, i) => { if (t >= s[0] && !fired.has(i)) { fired.add(i); if (!state.skipAnim) sfx(s[1], s[2], s[3], s[4]); } });
       if (t >= T.end) return done();
       requestAnimationFrame(frame);
