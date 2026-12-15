@@ -109,12 +109,13 @@
   // From the restart of Season 5 (v5): 6 overs in both. The two openers don't bowl; the other three bowl in a
   // fixed order by bowling rating: overs 1-6 go to 3rd, best, 2nd, best, 2nd, best (1 + 3 + 2 overs).
   // A bowler's 2nd over is 35 rating points weaker, the 3rd is fresh again. The Städtepokal scores more than the
-  // Städteliga (an innings about 78 against 62); a Städtepokal batter retires not out after 14 balls.
+  // Städteliga (an innings about 65 against 55); a Städtepokal batter retires not out after 14 balls.
   const V5 = {
     overs: 6, maxOversPerBowler: 3, secondOverPenalty: 35, tiredOnce: true, pattern: [2, 0, 1, 0, 1, 0],
-    // tuned by simulation: Städtepokal innings about 78, Städteliga about 62, all out about 3% in both
-    cup: { maxBallsPerBatter: 14, scoring: 1.3, wicketFactor: 0.65 },
-    liga: { maxBallsPerBatter: null, scoring: 0.9, wicketFactor: 0.68 },
+    // tuned by simulation to the totals of Seasons 3-5: Städtepokal innings about 65 (about 2.1 wickets),
+    // Städteliga about 55 (about 1.9 wickets)
+    cup: { maxBallsPerBatter: 14, scoring: 1.07, wicketFactor: 0.97 },
+    liga: { maxBallsPerBatter: null, scoring: 0.81, wicketFactor: 0.94 },
   };
   const v5Comp = c => !!(c && c.rules === 'v5');
   // the fixed bowling order of one side: the bowlers ranked by bowling rating (best first) laid on the pattern
@@ -122,6 +123,21 @@
     const ranked = team.players.map((p, i) => ({ p, i })).filter(x => !x.p.noBowl).sort((a, b) => b.p.bowl - a.p.bowl || a.i - b.i).map(x => x.i);
     if (!ranked.length) return null;
     return V5.pattern.map(k => ranked[Math.min(k, ranked.length - 1)]);
+  }
+  // Club season 5 (Städteliga S5 + Städtepokal S6) starts once more with lower scoring (15 Dec 2026). Only the
+  // first, unmarked version of that season is restarted; the new one carries edition 2, so this can't repeat.
+  const RESTART_SEASON = 5;
+  function restartSeason5(db) {
+    if (!db.clubs || db.clubs.seasons !== RESTART_SEASON) return null;
+    const all = db.competitions.filter(c => c.clubSeason === RESTART_SEASON);
+    if (!all.length || all.some(c => c.edition || c.status === 'complete' || !v5Comp(c))) return null;
+    const removed = [], comps = [];
+    for (const c of all) { const r = cancelSeason(db, c.id); if (r) { removed.push(...r.removed); comps.push(c.id); } }
+    db.clubs.seasons = RESTART_SEASON - 1;
+    const r = startClubSeason(db);
+    const at = Date.now();
+    for (const x of [r.cup, r.liga]) { x.edition = 2; x.restartedAt = at; }
+    return { comps, removed };
   }
   const squadSizeOf = db => (big24(db) ? V4.squad : COMPS.cup.squad);
   // the three new clubs join once Season 4 (or a later one) is over, before the draft
@@ -1426,7 +1442,7 @@
   function raceOf(db, ms) {
     const total = {}, mats = {};
     for (const m of ms) {
-      const { score } = impactScores(m.innings, m.winner, m.rules === 'v5');
+      const { score } = impactScores(m.innings, m.winner);
       for (const pid in score) { total[pid] = (total[pid] || 0) + score[pid]; mats[pid] = (mats[pid] || 0) + 1; }
     }
     const st = statsOf(db, ms), pm = playerMap(db);
@@ -1779,7 +1795,7 @@
       else { w = Math.random() < 0.5 ? i1.team : i2.team; text = `Scores level. ${teamOf(db, kind, w).name} win the bowl-out`; }
       winner = w; superOverTie = true; tie = false;
     }
-    const motm = bestOf(winnersOnly(impactScores(innings, winner, v5Comp(comp)), winner)).pid;
+    const motm = bestOf(winnersOnly(impactScores(innings, winner), winner)).pid;
 
     const runs = {}, ballsNRR = {};
     for (const I of innings) {
@@ -1972,19 +1988,13 @@
   //   batting: runs, plus a bonus/penalty for strike rate (par = 7.5 runs an over)
   //   bowling: 22 per wicket, plus a bonus/penalty for economy (par = 8 an over), 4 per maiden
   //   +5 for every player on the winning side (only a tie-breaker; a big losing performance still wins)
-  // rel (Season 5 on): par is this match's own scoring rate instead of a fixed strike rate 125 / economy 8,
-  // so in the high-scoring 6-over formats a tidy bowler counts as much as before (bowlers won only a quarter
-  // of the awards with the fixed par, against 36-45% in the earlier formats); a wicket also counts a little more
-  const POM = { wkt: 22, relWkt: 25, relBat: 1, relBowl: 1 };      // relWkt: a wicket in the 6-over formats (bowlers then lead ~40% of awards)
-  function impactScores(innings, winner, rel) {
+  // Player of the Match: runs and wickets (22 each) plus how far a batter's strike rate and a bowler's economy
+  // are from a fixed par (strike rate 125, economy 8)
+  const POM = { wkt: 22 };
+  function impactScores(innings, winner) {
     const score = {}, team = {};
     const add = (pid, v) => { score[pid] = (score[pid] || 0) + v; };
-    let parBat = 1.25, parBowl = 8 / 6;
-    if (rel) {
-      const balls = innings.reduce((s, I) => s + I.bowling.reduce((t, w) => t + w.balls, 0), 0);
-      const runs = innings.reduce((s, I) => s + I.bowling.reduce((t, w) => t + w.r, 0), 0);
-      if (balls) { parBat = runs / balls * POM.relBat; parBowl = runs / balls * POM.relBowl; }
-    }
+    const parBat = 1.25, parBowl = 8 / 6;
     for (const I of innings) {
       for (const b of I.batting) { team[b.pid] = I.team; add(b.pid, b.r + Math.max(-10, Math.min(15, (b.r - b.b * parBat) * 0.5))); }
       for (const x of I.dnb) { team[x] = I.team; add(x, 0); }
@@ -1993,7 +2003,7 @@
       const bowlTeam = innings.map(J => J.team).find(t => t !== I.team) || null;
       for (const w of I.bowling) {
         if (bowlTeam) team[w.pid] = team[w.pid] || bowlTeam;
-        add(w.pid, w.w * (rel ? POM.relWkt : POM.wkt) + (w.balls * parBowl - w.r) * 0.6 + (w.m || 0) * 4);
+        add(w.pid, w.w * POM.wkt + (w.balls * parBowl - w.r) * 0.6 + (w.m || 0) * 4);
       }
     }
     if (winner) for (const pid in team) if (team[pid] === winner) add(pid, 5);
@@ -2046,7 +2056,7 @@
   function playerOfMatch(match) {
     const innings = inningsOf(match);
     const winner = match.result && match.result.winner !== null ? match.teams[match.result.winner].id : null;
-    const best = bestOf(winnersOnly(impactScores(innings, winner, !!match.bowlOrder), winner));
+    const best = bestOf(winnersOnly(impactScores(innings, winner), winner));
     const t = match.teams.find(x => x.id === best.team);
     const p = t.players.find((pl, i) => (pl.pid || `${t.id}:${i}`) === best.pid);
     return { pid: best.pid, name: p.name, team: t.name, color: t.color, line: figuresLine(innings, best.pid) };
@@ -2056,7 +2066,7 @@
   function seriesRace(db, compId) {
     const total = {}, mats = {};
     for (const m of db.matches.filter(x => x.compId === compId)) {
-      const { score } = impactScores(m.innings, m.winner, m.rules === 'v5');
+      const { score } = impactScores(m.innings, m.winner);
       for (const pid in score) { total[pid] = (total[pid] || 0) + score[pid]; mats[pid] = (mats[pid] || 0) + 1; }
     }
     const st = competitionStats(db, compId), pm = playerMap(db);
@@ -2238,7 +2248,7 @@
   const api = {
     GIVEN_NAMES, WRESTLERS, STATES, CITIES, COMPS, STAGE_LABEL,
     buildWorld, newDB, playerMap, teamOf, activeComp, lastComp, engineTeam,
-    startCompetition, POM, V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
+    startCompetition, POM, restartSeason5, V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
     buildMatch, simulateFixture, pendingFixtures, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
