@@ -112,10 +112,10 @@
   // Städteliga (an innings about 65 against 55); a Städtepokal batter retires not out after 14 balls.
   const V5 = {
     overs: 6, maxOversPerBowler: 3, secondOverPenalty: 35, tiredOnce: true, pattern: [2, 0, 1, 0, 1, 0],
-    // tuned by simulation to the totals of Seasons 3-5: Städtepokal innings about 65 (about 2.1 wickets),
-    // Städteliga about 55 (about 1.9 wickets)
-    cup: { maxBallsPerBatter: 14, scoring: 1.07, wicketFactor: 0.97 },
-    liga: { maxBallsPerBatter: null, scoring: 0.81, wicketFactor: 0.94 },
+    // tuned by simulation: Städtepokal innings about 65, Städteliga about 55 (the totals of Seasons 3-5),
+    // both about 1.3 wickets an innings
+    cup: { maxBallsPerBatter: 14, scoring: 0.97, wicketFactor: 0.6 },
+    liga: { maxBallsPerBatter: null, scoring: 0.77, wicketFactor: 0.67 },
   };
   const v5Comp = c => !!(c && c.rules === 'v5');
   // the fixed bowling order of one side: the bowlers ranked by bowling rating (best first) laid on the pattern
@@ -124,19 +124,21 @@
     if (!ranked.length) return null;
     return V5.pattern.map(k => ranked[Math.min(k, ranked.length - 1)]);
   }
-  // Club season 5 (Städteliga S5 + Städtepokal S6) starts once more with lower scoring (15 Dec 2026). Only the
-  // first, unmarked version of that season is restarted; the new one carries edition 2, so this can't repeat.
-  const RESTART_SEASON = 5;
-  function restartSeason5(db) {
-    if (!db.clubs || db.clubs.seasons !== RESTART_SEASON) return null;
-    const all = db.competitions.filter(c => c.clubSeason === RESTART_SEASON);
-    if (!all.length || all.some(c => c.edition || c.status === 'complete' || !v5Comp(c))) return null;
+  // Club season 5 starts again from the draft (15 Dec 2026): both competitions of club season 5 are deleted, the
+  // squads go back to how Season 4 ended, and the draft runs again with nobody kept and the club ranking deciding
+  // the order (rank 1 first, snake). db.clubs.redo5 marks it done, so it can't repeat.
+  function redoDraft5(db) {
+    if (!db.clubs || db.clubs.redo5 || db.clubs.seasons !== 5) return null;
+    const s5 = db.competitions.filter(c => c.clubSeason === 5);
+    const cup4 = db.competitions.find(c => c.kind === 'cup' && c.clubSeason === 4);
+    if (!s5.length || !cup4 || s5.some(c => c.status === 'complete')) return null;
     const removed = [], comps = [];
-    for (const c of all) { const r = cancelSeason(db, c.id); if (r) { removed.push(...r.removed); comps.push(c.id); } }
-    db.clubs.seasons = RESTART_SEASON - 1;
-    const r = startClubSeason(db);
-    const at = Date.now();
-    for (const x of [r.cup, r.liga]) { x.edition = 2; x.restartedAt = at; }
+    for (const c of s5) { const r = cancelSeason(db, c.id); if (r) { removed.push(...r.removed); comps.push(c.id); } }
+    const old = squadsFor(db, cup4);
+    for (const t of teamsOf(db, 'cup')) { const o = old.find(x => x.id === t.id); t.players = o ? o.players.slice() : []; }
+    for (const p of db.players) { const t = teamsOf(db, 'cup').find(x => x.players.includes(p.id)); p.city = t ? t.id : null; }
+    db.clubs.seasons = 4;
+    db.clubs.redo5 = true;
     return { comps, removed };
   }
   const squadSizeOf = db => (big24(db) ? V4.squad : COMPS.cup.squad);
@@ -499,8 +501,26 @@
     return teamsOf(db, 'cup').map(t => t.id).filter(id => !cupOnly.includes(id));
   }
 
-  // Three divisions of 6. First season: seeded by the last Städtepokal. Then 2 up, 2 down.
+  // the division numbers of a Städteliga season (1-3, or 1-4 from the 4 Ligas of 6)
+  const ligaDivs = c => Object.keys(c.divisions || {}).map(Number).sort((a, b) => a - b);
+  // 24 clubs: 4 Ligas of 6. The first such season ranks the clubs by last season's 3 divisions (after promotion
+  // and relegation) and cuts them into 6s; after that: the winner goes up, the last club goes down, and the
+  // play-off (5th of the upper Liga v 2nd of the lower) decides one more place.
   function ligaDivisions(db) {
+    if (!big24(db)) return ligaDivisions3(db);
+    const last = db.competitions.filter(c => c.kind === 'liga' && c.status === 'complete').pop();
+    if (last && last.divisions && last.divisions[4]) {
+      const mv = ligaMoves(db, last);
+      const d = {};
+      for (const k of [1, 2, 3, 4]) d[k] = divTable(db, last, k).map(r => r.id).filter(id => !mv.up.includes(id) && !mv.down.includes(id)).concat(mv.downTo[k] || [], mv.upTo[k] || []);
+      return { ...d, from: last.season, seededBy: 'table' };
+    }
+    const d3 = ligaDivisions3(db);
+    const order = [1, 2, 3].flatMap(k => d3[k] || []);
+    return { 1: order.slice(0, 6), 2: order.slice(6, 12), 3: order.slice(12, 18), 4: order.slice(18, 24), from: d3.from, seededBy: d3.from ? 'regrouped' : d3.seededBy };
+  }
+  // Three divisions of 6. First season: seeded by the last Städtepokal. Then 2 up, 2 down.
+  function ligaDivisions3(db) {
     const last = db.competitions.filter(c => c.kind === 'liga' && c.status === 'complete').pop();
     const n = ligaDivSize(db);
     if (last) {
@@ -525,7 +545,7 @@
   // 'to7': the last season of 6 per division (Dresden joins). 'to8': the last season of 7 (Season 4):
   // nobody goes down, the 2. Liga winner and the top 2 of the 3. Liga go up, the 3 new clubs start in the 3. Liga.
   function ligaChangeover(db, comp) {
-    if (!comp || comp.kind !== 'liga' || !comp.divisions) return false;
+    if (!comp || comp.kind !== 'liga' || !comp.divisions || comp.divisions[4]) return false;
     const n = comp.divisions[1].length;
     const next = db.competitions.some(c => c.kind === 'liga' && c.season === comp.season + 1 && c.divisions && c.divisions[1].length === n);
     if (n === 6 && expanded(db) && !next) return 'to7';
@@ -534,6 +554,19 @@
   }
   function ligaMoves(db, comp) {
     const t = k => divTable(db, comp, k).map(r => r.id);
+    if (comp.divisions && comp.divisions[4]) {
+      // 4 Ligas of 6: the winner of each lower Liga goes up, the last club of each upper Liga goes down; the
+      // play-off between the upper Liga's 5th (home) and the lower Liga's 2nd (away) decides one more place
+      const upTo = {}, downTo = {};
+      for (const k of [1, 2, 3]) {
+        const upper = t(k), lower = t(k + 1);
+        const po = comp.fixtures.find(f => f.stage === 'PO' && f.po === k && f.result);
+        const climbs = !!po && winnerOf(po) === po.away;
+        upTo[k] = [lower[0]].concat(climbs ? [po.away] : []);
+        downTo[k + 1] = [upper[upper.length - 1]].concat(climbs ? [po.home] : []);
+      }
+      return { upTo, downTo, up: [1, 2, 3].flatMap(k => upTo[k]), down: [2, 3, 4].flatMap(k => downTo[k]), changeover: false };
+    }
     const d1 = t(1), d2 = t(2), d3 = t(3);
     const ch = ligaChangeover(db, comp);
     const upTo = { 1: d2.slice(0, ch === 'to8' ? 1 : 2), 2: d3.slice(0, 2) };
@@ -782,11 +815,17 @@
     expandTo24(db);
     const teams = teamsOf(db, kind);
     const squadSize = squadSizeOf(db);
+    // club season 5 again (redoDraft5): nobody is kept and the club ranking sets the order (rank 1 first, snake).
+    // From club season 6: every club keeps 1, then the normal draft (weakest squad first, snake).
+    const nextSeason = ((db.clubs && db.clubs.seasons) || 0) + 1;
+    const redo = !!(db.clubs && db.clubs.redo5) && nextSeason === 5;
+    const keep = redo ? 0 : nextSeason >= 6 ? 1 : KEEP;
+    const rank = redo ? clubRanking(db).byId : null;
     // every side needs two real openers and at least three real bowlers; the rest is best available
     const wantBat = 2, wantBowl = 3;
     const plan = teams.map(t => {
       const ranked = t.players.slice().sort((a, b) => (points[b] || 0) - (points[a] || 0) || (info[b] ? info[b].value : 0) - (info[a] ? info[a].value : 0));
-      return { id: t.id, kept: ranked.slice(0, KEEP), released: ranked.slice(KEEP), signed: [] };
+      return { id: t.id, kept: ranked.slice(0, keep), released: ranked.slice(keep), signed: [] };
     });
     const taken = new Set(plan.flatMap(t => t.kept));
     // a little luck so the order isn't fully predictable
@@ -802,7 +841,9 @@
     // new clubs keep nobody, so they pick in every round until their squad is full
     const rounds = squadSize;
     for (let round = 0; round < rounds; round++) {
-      const order = plan.slice().sort((a, b) => strength(a) - strength(b));
+      const order = rank
+        ? plan.slice().sort((a, b) => ((rank[a.id] && rank[a.id].rank) || 99) - ((rank[b.id] && rank[b.id].rank) || 99))
+        : plan.slice().sort((a, b) => strength(a) - strength(b));
       if (round % 2) order.reverse();
       for (const t of order) {
         if (!pool.length) break;
@@ -822,7 +863,8 @@
       }
     }
     return {
-      kind, club: true, fromSeason: last.season, toSeason: last.season + 1, fromComps: comps.map(c => c.id), points, keep: KEEP,
+      kind, club: true, fromSeason: last.season, toSeason: last.season + 1, fromComps: comps.map(c => c.id), points, keep,
+      order: redo ? 'ranking' : 'strength', ...(redo ? { redo5: true, rankOrder: plan.map(t => t.id).sort((a, b) => ((rank[a] && rank[a].rank) || 99) - ((rank[b] && rank[b].rank) || 99)) } : {}),
       teams: plan, picks, info,
       unsigned: pool.map(x => x.pid),
     };
@@ -844,7 +886,9 @@
     // the draft is kept with the season so it can be watched again later (only the players involved)
     const used = new Set(plan.picks ? plan.picks.map(x => x.pid).concat(plan.teams.flatMap(t => t.kept)) : []);
     const info = plan.info ? Object.fromEntries(Object.entries(plan.info).filter(([pid]) => used.has(pid))) : undefined;
-    cup.transfers = { fromSeason: plan.fromSeason, fromComps: plan.fromComps, teams: plan.teams, unsigned: plan.unsigned, keep: plan.keep, picks: plan.picks, info };
+    cup.transfers = { fromSeason: plan.fromSeason, fromComps: plan.fromComps, teams: plan.teams, unsigned: plan.unsigned, keep: plan.keep, picks: plan.picks, info, order: plan.order || 'strength' };
+    // the re-drafted club season 5: marked so an older copy on another device can't bring back the first version
+    if (plan.redo5) { const at = Date.now(); for (const x of [cup, liga]) { x.edition = 4; x.restartedAt = at; } }
     liga.transfers = { ref: cup.id };      // same draft, shown from the Städtepokal season
     return { cup, liga };
   }
@@ -963,8 +1007,10 @@
       comp.divisions = { 1: dv[1], 2: dv[2], 3: dv[3] };
       comp.divisionsFrom = dv.from;
       comp.seededBy = dv.seededBy || null;
-      const rr = {}; for (const d of [1, 2, 3]) rr[d] = roundRobin(shuffle(dv[d], r));
-      for (let rd = 0; rd < rr[1].length; rd++) for (const d of [1, 2, 3]) for (const [a, b] of rr[d][rd]) comp.fixtures.push(fx('league', rd + 1, a, b, { div: d }));
+      const ds = dv[4] ? [1, 2, 3, 4] : [1, 2, 3];
+      if (dv[4]) comp.divisions[4] = dv[4];
+      const rr = {}; for (const d of ds) rr[d] = roundRobin(shuffle(dv[d], r));
+      for (let rd = 0; rd < rr[1].length; rd++) for (const d of ds) for (const [a, b] of rr[d][rd]) comp.fixtures.push(fx('league', rd + 1, a, b, { div: d }));
     } else if (kind === 'league' && cfg.format === 'div') {
       const dv = divisionsFor(db);
       comp.divisions = { 1: dv[1], 2: dv[2] };
@@ -1163,7 +1209,7 @@
         // Städteliga: the title race (table-only seasons) or the race for the semifinals, plus the relegation fight
         top = comp.tableOnly ? 1 : 4;
         const ch = ligaChangeover(db, comp);
-        bottom = ch === 'to8' ? 0 : ch ? (scope.d === 1 ? 1 : 0) : (scope.d < 3 ? 2 : 0);
+        bottom = comp.divisions[4] ? (scope.d < 4 ? 1 : 0) : ch === 'to8' ? 0 : ch ? (scope.d === 1 ? 1 : 0) : (scope.d < 3 ? 2 : 0);
       }
       else { top = scope.d === 1 ? 4 : 2; bottom = scope.d === 1 ? 2 : 0; }
     }
@@ -1299,7 +1345,7 @@
     for (const c of db.competitions.filter(x => x.status === 'complete')) {
       if (c.kind === 'cup') { const w = win(c.fixtures.find(f => f.stage === 'F')); if (w) add('cup', w, 'Städtepokal', c.season); }
       else if (c.kind === 'liga') {
-        for (const d of [1, 2, 3]) { const f = ligaFinal(c, d); if (win(f)) add('cup', win(f), d === 1 ? 'Städteliga' : `${d}. Liga`, c.season); }
+        for (const d of ligaDivs(c)) { const f = ligaFinal(c, d); if (win(f)) add('cup', win(f), d === 1 ? 'Städteliga' : `${d}. Liga`, c.season); }
       } else if (c.kind === 'league') {
         const w = win(c.fixtures.find(f => f.stage === 'F')); if (w) add('league', w, 'Länderliga', c.season);
         const w2 = win(c.fixtures.find(f => f.stage === 'F2')); if (w2) add('league', w2, '2. Liga', c.season);
@@ -1477,7 +1523,7 @@
         player: race[0] || null, bat: bestBatOf(race), bowl: bestBowlOf(race) };
     };
     const comp = {};
-    for (const d of [1, 2, 3]) comp['l' + d] = scope('l' + d, d === 1 ? '1. Liga' : `${d}. Liga`, ligaMs.filter(m => divOf[m.id] === d), ligaFinal(liga, d));
+    for (const d of ligaDivs(liga)) comp['l' + d] = scope('l' + d, d === 1 ? '1. Liga' : `${d}. Liga`, ligaMs.filter(m => divOf[m.id] === d), ligaFinal(liga, d));
     comp.cup = scope('cup', 'Städtepokal', cupMs, cup.fixtures.find(f => f.stage === 'F'));
     const all = ligaMs.concat(cupMs);
     const race = raceOf(db, all);
@@ -1523,7 +1569,7 @@
       }
     }
     // Doubles: a division title and the Städtepokal in the same season
-    const doubles = [1, 2, 3].filter(d => comp['l' + d].champion && comp['l' + d].champion === comp.cup.champion).map(d => ({ id: comp.cup.champion, div: d }));
+    const doubles = ligaDivs(liga).filter(d => comp['l' + d].champion && comp['l' + d].champion === comp.cup.champion).map(d => ({ id: comp.cup.champion, div: d }));
     const mv = ligaMoves(db, liga);
     const out = {
       n, liga, cup, comp, clubOfPid,
@@ -1611,10 +1657,17 @@
     for (const c of comps.filter(x => x.kind === 'liga' && x.tableOnly && x.status === 'complete' && x.tableChamps)) {
       const last = db.matches.filter(m => m.compId === c.id).pop();
       if (!last || !block.some(m => m.id === last.id)) continue;
-      for (const d of [1, 2, 3]) {
+      for (const d of ligaDivs(c)) {
         const tc = c.tableChamps[d], nm = id => { const t = teamOf(db, 'cup', id); return t ? t.name : id; };
         add(d === 1 ? 100 : 90, `title:${c.id}:${d}`, '🏆', `${nm(tc.champion)} win ${d === 1 ? 'the Städteliga' : `the ${d}. Liga title`}, top of the table ahead of ${nm(tc.runnerUp)}`, { match: last.id });
       }
+    }
+    // Städteliga play-offs: one club goes up, the other down
+    for (const m of block) {
+      if (!m.winner || m.comp !== 'liga' || m.stage !== 'PO') continue;
+      const f = fixOf(m); if (!f || !f.po) continue;
+      const up = f.result.winner === f.away;
+      add(85, 'po:' + m.id, up ? '⬆️' : '🛡️', up ? `${tn(m, f.away)} win the play-off and go up to the ${f.po}. Liga; ${tn(m, f.home)} go down` : `${tn(m, f.home)} win the play-off and stay in the ${f.po}. Liga`, { match: m.id });
     }
     // finals and semifinals
     for (const m of block) {
@@ -1868,6 +1921,24 @@
   function advanceStages(db, comp) {
     if (comp.kind === 'liga') {
       // table-only seasons: the table decides each division (most points, then net run rate)
+      if (comp.tableOnly && comp.divisions && comp.divisions[4]) {
+        // 4 Ligas of 6: after the league stage, three play-offs (upper Liga 5th v lower Liga 2nd), then done
+        if (comp.stage === 'league' && stageDone(comp, 'league')) {
+          for (const k of [1, 2, 3]) {
+            const up = divTable(db, comp, k), lo = divTable(db, comp, k + 1);
+            addFixture(comp, 'PO', 1, up[4].id, lo[1].id, { po: k, label: `Play-off: ${k}. Liga 5th v ${k + 1}. Liga 2nd` });
+          }
+          comp.stage = 'playoffs';
+        }
+        if (comp.stage === 'playoffs' && comp.status !== 'complete' && stageDone(comp, 'PO')) {
+          comp.tableChamps = {};
+          for (const d of [1, 2, 3, 4]) { const t = divTable(db, comp, d); comp.tableChamps[d] = { champion: t[0].id, runnerUp: t[1].id }; }
+          comp.status = 'complete';
+          comp.finishedAt = new Date().toISOString();
+          comp.summary = seasonSummary(db, comp, ligaFinal(comp, 1));
+        }
+        return;
+      }
       if (comp.tableOnly) {
         if (comp.stage === 'league' && stageDone(comp, 'league') && comp.status !== 'complete') {
           comp.tableChamps = {};
@@ -2091,11 +2162,12 @@
       ...(comp.kind === 'liga' ? (() => {
         const mv = ligaMoves(db, comp);
         const champs = {};
-        for (const d of [1, 2, 3]) {
+        for (const d of ligaDivs(comp)) {
           const f = ligaFinal(comp, d);
           if (f) champs[d] = { champion: name(winnerOf(f)), championId: winnerOf(f), runnerUp: name(loserOf(f)), final: ko(f), tableWinner: name(divTable(db, comp, d)[0].id), byTable: !!f.pseudo };
         }
-        return { divChampions: champs, promoted: mv.up.map(name), relegated: mv.down.map(name), moves: mv, tableOnly: !!comp.tableOnly,
+        const pos = comp.fixtures.filter(f => f.stage === 'PO' && f.result).map(ko);
+        return { divChampions: champs, promoted: mv.up.map(name), relegated: mv.down.map(name), moves: mv, tableOnly: !!comp.tableOnly, ...(pos.length ? { ligaPlayoffs: pos } : {}),
           semifinals: comp.fixtures.filter(f => f.stage === 'SF' && f.div === 1).map(ko) };
       })() : {}),
       ...(comp.format === 'div' ? (() => {
@@ -2230,6 +2302,34 @@
   }
 
   function pendingFixtures(comp) { return comp.fixtures.filter(f => !f.result); }
+  // Order of play when the Städteliga has 4 Ligas: every round goes 4. Liga, 3. Liga, Städtepokal, 2. Liga, 1. Liga.
+  // A Städtepokal matchday counts as a round (knockouts are rounds 4-7); the Liga play-offs are round 6
+  // (3./4. Liga play-off first, then 2./3., then the 1./2. Liga one in the 2. Liga's place).
+  const CUP_ROUND = { R16: 4, QF: 5, SF: 6, F: 7 };
+  function playSlot(comp, f) {
+    if (comp.kind === 'cup') return [f.stage === 'group' ? f.round : (CUP_ROUND[f.stage] || 8), 2];
+    if (f.stage === 'PO') return [6, ({ 3: 0, 2: 1, 1: 3 })[f.po] ?? 4];
+    return [f.round || 0, ({ 4: 0, 3: 1, 2: 3, 1: 4 })[f.div] ?? 4];
+  }
+  const cmpSlot = (a, b) => a[0] - b[0] || a[1] - b[1];
+  function orderedPending(comp) {
+    const list = pendingFixtures(comp).filter(f => f.home && f.away);
+    if (!(comp.kind === 'liga' && comp.divisions && comp.divisions[4])) return list;
+    return list.map((f, i) => ({ f, i, s: playSlot(comp, f) })).sort((a, b) => cmpSlot(a.s, b.s) || a.i - b.i).map(x => x.f);
+  }
+  // the next match of the club season in that order, or null when the Städteliga doesn't have 4 Ligas
+  function nextClubFixture(db) {
+    const liga = activeComp(db, 'liga');
+    if (!liga || !liga.divisions || !liga.divisions[4]) return null;
+    let best = null;
+    for (const comp of [liga, activeComp(db, 'cup')].filter(Boolean)) {
+      const f = orderedPending(comp)[0];
+      if (!f) continue;
+      const s = playSlot(comp, f);
+      if (!best || cmpSlot(s, best.s) < 0) best = { comp, f, s };
+    }
+    return best;
+  }
 
   function fmtStats(s) {
     const avg = s.inn - s.no > 0 ? s.runs / (s.inn - s.no) : null;
@@ -2248,9 +2348,10 @@
   const api = {
     GIVEN_NAMES, WRESTLERS, STATES, CITIES, COMPS, STAGE_LABEL,
     buildWorld, newDB, playerMap, teamOf, activeComp, lastComp, engineTeam,
-    startCompetition, POM, restartSeason5, V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
+    startCompetition, POM, redoDraft5, ligaDivs,
+    restartSeason5: () => null, regroupLiga5: () => null,     // retired one-time fixes (kept so an older page still loads) V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
-    buildMatch, simulateFixture, pendingFixtures, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
+    buildMatch, simulateFixture, pendingFixtures, orderedPending, nextClubFixture, playSlot, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
     ligaFinal, allTimeRecords, brokenRecords, trophyCabinet, seasonStory, RECORD_ORDER, seasonCeremony, playerAwards,
     DERBIES, derbyOf, headToHead, roundsOf, teamOfRound, totrCounts, matchReport, playerHeadToHead,
