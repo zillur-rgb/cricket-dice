@@ -123,20 +123,6 @@
     if (!ranked.length) return null;
     return V5.pattern.map(k => ranked[Math.min(k, ranked.length - 1)]);
   }
-  // Season 5 was first started with 8-over rules (v4): a running v4 season is cancelled and started again
-  // with the v5 rules (same season numbers, same squads). Returns what was removed, or null.
-  function restartAsV5(db) {
-    const running = db.competitions.filter(c => v4Comp(c) && c.status === 'active');
-    if (!running.length || !db.clubs) return null;
-    const n = running[0].clubSeason;
-    const all = db.competitions.filter(c => c.clubSeason === n);
-    if (all.some(c => c.status === 'complete')) return null;     // half of the season already finished: leave it
-    const removed = [], comps = [];
-    for (const c of all) { const r = cancelSeason(db, c.id); if (r) { removed.push(...r.removed); comps.push(c.id); } }
-    db.clubs.seasons = n - 1;
-    startClubSeason(db);
-    return { comps, removed };
-  }
   const squadSizeOf = db => (big24(db) ? V4.squad : COMPS.cup.squad);
   // the three new clubs join once Season 4 (or a later one) is over, before the draft
   function expandTo24(db) {
@@ -2252,7 +2238,7 @@
   const api = {
     GIVEN_NAMES, WRESTLERS, STATES, CITIES, COMPS, STAGE_LABEL,
     buildWorld, newDB, playerMap, teamOf, activeComp, lastComp, engineTeam,
-    startCompetition, POM, restartAsV5, V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
+    startCompetition, POM, V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
     buildMatch, simulateFixture, pendingFixtures, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
