@@ -110,8 +110,8 @@
   // fixed order by bowling rating: overs 1-6 go to 3rd, best, 2nd, best, 2nd, best (1 + 3 + 2 overs).
   // A bowler's 2nd over is 35 rating points weaker, the 3rd is fresh again. The Städtepokal scores more than the
   // Städteliga (an innings about 65 against 55); a Städtepokal batter retires not out after 14 balls.
-  // From the re-drafted club season 5: 7 overs and everyone bowls. The two best bowlers (by bowling rating) bowl
-  // 2 overs each, the other three 1 each, in the order best, 5th, 2nd, 4th, 3rd, 2nd, best. A main bowler's 2nd
+  // From the re-drafted club season 5: 7 overs and everyone bowls. The two best bowlers among the three non-openers
+  // bowl 2 overs each, the other three (incl. both openers) 1 each, in the order best, 5th, 2nd, 4th, 3rd, 2nd, best. A main bowler's 2nd
   // over costs 15 bowling; the other three bowl at -15 when their bowling rating is above 50 (50 or less: as it is).
   const V5 = {
     overs: 7, maxOversPerBowler: 2, secondOverPenalty: 15, tiredOnce: true, pattern: [0, 4, 1, 3, 2, 1, 0],
@@ -128,7 +128,15 @@
     if (!ranked.length) return null;
     return V5.pattern.map(k => ranked[Math.min(k, ranked.length - 1)]);
   }
-  const v5Ranked = team => team.players.map((p, i) => ({ p, i })).filter(x => !x.p.noBowl).sort((a, b) => b.p.bowl - a.p.bowl || a.i - b.i).map(x => x.i);
+  // the 5 bowlers in pattern order: the two main bowlers (2 overs each) are the best two of the three non-openers;
+  // then the other three by bowling rating (the third non-opener and both openers, 1 over each)
+  const v5Ranked = team => {
+    const byBowl = list => list.sort((a, b) => b.p.bowl - a.p.bowl || a.i - b.i).map(x => x.i);
+    const all = team.players.map((p, i) => ({ p, i })).filter(x => !x.p.noBowl);
+    const rest = byBowl(all.filter(x => !x.p.opener));
+    const main = rest.slice(0, 2);
+    return main.concat(byBowl(all.filter(x => !main.includes(x.i))));
+  };
   // Club season 5 starts again from the draft (15 Dec 2026): both competitions of club season 5 are deleted, the
   // squads go back to how Season 4 ended, and the draft runs again with nobody kept and the club ranking deciding
   // the order (rank 1 first, snake). db.clubs.redo5 marks it done, so it can't repeat.
@@ -145,6 +153,23 @@
     db.clubs.seasons = 4;
     db.clubs.redo5 = true;
     return { comps, removed };
+  }
+  // The Städtepokal began one season before the Städteliga, so club season n was Städteliga Sn + Städtepokal S(n+1).
+  // From 15 Dec 2026 the Städtepokal counts from 0 (its first season is Season 0), so both share one number.
+  // Each renumbered season carries season0, so it is never shifted twice; scorecards always take their season's number.
+  function renumberCup(db) {
+    const cups = db.competitions.filter(c => c.kind === 'cup');
+    const offset = cups.some(c => c.clubSeason && db.competitions.some(l => l.kind === 'liga' && l.clubSeason === c.clubSeason && l.season === c.season - 1));
+    let changed = false;
+    if (offset || cups.some(c => c.season0)) for (const c of cups) {
+      if (c.season0) continue;
+      c.season -= 1; c.season0 = true; changed = true;
+      if (c.transfers && c.transfers.fromSeason != null) c.transfers.fromSeason -= 1;
+      if (c.transfers && c.transfers.toSeason != null) c.transfers.toSeason -= 1;
+    }
+    const sOf = {}; for (const c of db.competitions) sOf[c.id] = c.season;
+    for (const m of db.matches) if (m.compId && sOf[m.compId] != null && m.season !== sOf[m.compId]) m.season = sOf[m.compId];
+    return changed;
   }
   const squadSizeOf = db => (big24(db) ? V4.squad : COMPS.cup.squad);
   // the three new clubs join once Season 4 (or a later one) is over, before the draft
@@ -991,11 +1016,14 @@
   function startCompetition(db, kind) {
     if (activeComp(db, kind)) throw new Error('Finish the current season first');
     const cfg = COMPS[kind];
-    const season = db.competitions.filter(c => c.kind === kind).length + 1;
+    const num = db.competitions.filter(c => c.kind === kind).length + 1;
+    // the Städtepokal is numbered from 0 once its seasons were renumbered (renumberCup): same number as its Städteliga
+    const shifted = kind === 'cup' && db.competitions.some(c => c.kind === 'cup' && c.season0);
+    const season = shifted ? num - 1 : num;
     const seed = (Date.now() % 100000) + season * 7;
     const r = rng(seed);
     const comp = {
-      id: `${kind}-s${season}`, kind, name: cfg.name, season, status: 'active', stage: kind === 'cup' ? 'group' : 'league',
+      id: `${kind}-s${num}`, kind, name: cfg.name, season, ...(shifted ? { season0: true } : {}), status: 'active', stage: kind === 'cup' ? 'group' : 'league',
       overs: cfg.overs, maxOversPerBowler: cfg.maxOversPerBowler, maxBallsPerBatter: cfg.maxBallsPerBatter || null,
       format: kind === 'cup' && big24(db) ? 'v4' : kind === 'cup' && expanded(db) ? 'v3' : cfg.format || null, startedAt: new Date().toISOString(),
       fixtures: [], groups: null, summary: null,
@@ -2356,7 +2384,7 @@
   const api = {
     GIVEN_NAMES, WRESTLERS, STATES, CITIES, COMPS, STAGE_LABEL,
     buildWorld, newDB, playerMap, teamOf, activeComp, lastComp, engineTeam,
-    startCompetition, POM, redoDraft5, ligaDivs,
+    startCompetition, POM, redoDraft5, ligaDivs, renumberCup,
     restartSeason5: () => null, regroupLiga5: () => null,     // retired one-time fixes (kept so an older page still loads)
     V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
