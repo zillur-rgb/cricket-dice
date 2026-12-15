@@ -8,7 +8,7 @@
   // ---------------- Player names (120) ----------------
   const GIVEN_NAMES = [
     'Alexa Bliss', 'Aliyah', 'Asuka', 'Raquel', 'Iyo Sky', 'Dakota Kai', 'Doudrop', 'Nikki ASH', 'Natalya', 'Sonya Devil',
-    'Liv Morgan', 'Bianca Belair', 'Rhea Ripley', 'Becky Lynch', 'Lana', 'Bayley', 'Sasha Banks', 'Charlotte', 'Nia Jax', 'Ronda Rousey',
+    'Liv Morgan', 'Bianca Belair', 'Rhea Ripley', 'Becky Lynch', 'Lana', 'Bayley', 'Sasha Banks', 'Charlotte', 'Lyra Valkyria', 'Ronda Rousey',
     'Naomi', 'Carmella', 'Sonakshi Sinha', 'Deepika Padukone', 'Sonam Kapoor', 'Alia Bhatt', 'Bhumi Pednekar', 'Sara Ali Khan', 'Hina Khan', 'Urvashi Rautela',
     'Kangana Ranaut', 'Esha Gupta', 'Janhvi Kapoor', 'Sakshi Malik', 'Huma Qureshi', 'Ananya Pandey', 'Disha Patani', 'Neha Sharma', 'Tamanna Bhatia', 'Amyra Dastur',
     'Shraddha Das', 'Shraddha Kapoor', 'Zarine Khan', 'Sonalli Seygal', 'Anushka Sharma', 'Kriti Shannon', 'Nushrat Barucha', 'Jacqueline Fernandez', 'Nargis Fakhri', 'Tapsee Pannu',
@@ -19,7 +19,7 @@
     // WWE & NXT
     'Roman Reigns', 'Cody Rhodes', 'Seth Rollins', 'CM Punk', 'Gunther', 'Drew McIntyre', 'Jey Uso', 'Jimmy Uso', 'Solo Sikoa', 'Jacob Fatu',
     'Bron Breakker', 'Wren Sinclair', 'LA Knight', 'Sami Zayn', 'Randy Orton', 'Dominik Mysterio', 'Rey Mysterio', 'Finn Balor', 'Damian Priest', 'Logan Paul',
-    'Carmelo Hayes', 'Penta', 'Sheamus', 'Rusev', 'Oba Femi', "Je'Von Evans", 'Ethan Page', 'Joe Hendry', 'Ricky Saints', 'Tavion Heights',
+    'Carmelo Hayes', 'Tiffany Stratton', 'Sheamus', 'Rusev', 'Oba Femi', 'Jade Cargill', 'Ethan Page', 'Joe Hendry', 'Ricky Saints', 'Tavion Heights',
     'Myles Borne', 'Christian Cage',
     // AEW
     'Kenny Omega', 'Will Ospreay', 'MJF', 'Kendal Gray', 'Hangman Adam Page', 'Swerve Strickland', 'Darby Allin', 'Orange Cassidy', 'Kazuchika Okada', 'Konosuke Takeshita',
@@ -627,7 +627,8 @@
   }
 
   // Fixed renames for every profile (old name → new name). Returns the scorecards whose text changed.
-  const FIXED_RENAMES = [['Bronson Reed', 'Wren Sinclair'], ['Jon Moxley', 'Kendal Gray'], ['John Moxley', 'Kendal Gray']];
+  const FIXED_RENAMES = [['Bronson Reed', 'Wren Sinclair'], ['Jon Moxley', 'Kendal Gray'], ['John Moxley', 'Kendal Gray'],
+    ['Penta', 'Tiffany Stratton'], ["Je'Von Evans", 'Jade Cargill'], ['Nia Jax', 'Lyra Valkyria']];
   function applyRenames(db) {
     const matches = [];
     let changed = false;
