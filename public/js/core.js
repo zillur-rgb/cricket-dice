@@ -182,14 +182,14 @@ function restoreLive() {
   try { saved = JSON.parse(localStorage.getItem(liveKey()) || 'null'); } catch (_) { saved = null; }
   if (saved && saved.ctx) {      // this device's copy only counts while its fixture is still open
     const c0 = state.db.competitions.find(c => c.id === saved.ctx.compId), f0 = c0 && c0.fixtures.find(x => x.id === saved.ctx.fixtureId);
-    if (!f0 || f0.result || !saved.match || saved.match.result) { saved = null; try { localStorage.removeItem(liveKey()); } catch (_) { /* ignore */ } }
+    if (!f0 || f0.result || !saved.match || saved.match.result || (saved.savedAt || 0) < (c0.restartedAt || 0)) { saved = null; try { localStorage.removeItem(liveKey()); } catch (_) { /* ignore */ } }
   }
   // a match carried on from another device: take whichever copy was saved last
   for (const comp of state.db.competitions) {
     const L = comp.live;
     if (!L || !L.match || comp.status === 'complete') continue;
     const f = comp.fixtures.find(x => x.id === L.fixtureId);
-    if (!f || f.result) { comp.live = null; continue; }
+    if (!f || f.result || (L.savedAt || 0) < (comp.restartedAt || 0)) { comp.live = null; continue; }
     if (!saved || !saved.match || !saved.ctx || (L.savedAt || 0) > (saved.savedAt || 0)) saved = { ctx: { compId: comp.id, fixtureId: f.id }, match: L.match, savedAt: L.savedAt };
   }
   liveSync.key = null;

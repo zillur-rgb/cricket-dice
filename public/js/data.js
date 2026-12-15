@@ -25,7 +25,7 @@ function openRules() {
       <li><b>Pitch</b>: flat roads help batters, green tops help pacers, dusty turners help spinners.</li>
       <li><b>Super Over</b>: a match can't end tied. If the scores are level, each team bats one over with its 3 best batters (2 wickets and they're out); the team that batted second goes first. Still level? Another Super Over. Super Over figures don't count in player stats.</li>
       <li><b>Last man stands</b> (league and cup): when everyone else is out, the last batter bats on alone and always keeps the strike. The innings ends when every batter is out.</li>
-      <li><b>From Season 5: 24 clubs</b>: Wiesbaden, Jena and Braunschweig join after Season 4. 24 clubs of 5 players; Städteliga in three divisions of 8, Städtepokal in 6 groups of 4 (top 2 and the 4 best thirds reach the Round of 16). Both 6 overs. The two openers don't bowl; the other three bowl in a fixed order by bowling rating: the third bowls over 1, the best overs 2, 4 and 6, the second best overs 3 and 5. A bowler's 2nd over is bowled tired (−35 bowling), the 3rd is fresh again. The Städtepokal scores more (an innings averages about 78) than the Städteliga (about 62); Städtepokal batters retire not out after 14 balls. With 5 batters a wicket is a bit less likely on each ball, so all-outs stay rare (about 3%). Players not drafted are reserves until a club picks them.</li>
+      <li><b>From Season 5: 24 clubs</b>: Wiesbaden, Jena and Braunschweig join after Season 4. 24 clubs of 5 players; Städteliga in three divisions of 8, Städtepokal in 6 groups of 4 (top 2 and the 4 best thirds reach the Round of 16). Both 6 overs. The two openers don't bowl; the other three bowl in a fixed order by bowling rating: the third bowls over 1, the best overs 2, 4 and 6, the second best overs 3 and 5. A bowler's 2nd over is bowled tired (−35 bowling), the 3rd is fresh again. The Städtepokal scores more (an innings averages about 65) than the Städteliga (about 55); Städtepokal batters retire not out after 14 balls. With 5 batters a wicket is a bit less likely on each ball, so all-outs stay rare (about 3%). Players not drafted are reserves until a club picks them.</li>
       <li><b>Ratings every 4 seasons</b>: after Season 4, 8, 12 … each player's BAT and BOWL move by up to ±7, by how they played over those 4 seasons compared with what their rating promised.</li>
       <li><b>City clubs</b> (until Season 4): 21 clubs of 6 players (Dresden joined as the 21st). Every club plays both competitions with the same squad: the <b>Städteliga</b> (three divisions of 7, one club rests each round; the top of each table is champion, with no semifinals or final (seasons before this change still had them); 2 up, 2 down by the table) and the <b>Städtepokal</b> (7 groups of 3; the top 2 of each group and the 2 best third-placed clubs reach the Round of 16, then quarterfinals, semifinals and the final). Both competitions are one season: the draft opens when both are finished. Seasons started before Dresden joined keep their old format (18 clubs in divisions of 6, 20 in the cup).</li>
       <li><b>Award ceremony</b>: after the last match of a season a ceremony opens before the draft. For the 1., 2. and 3. Liga and the Städtepokal: champion, runner-up, player of the competition, best batter (most runs) and best bowler (most wickets). Then promoted and relegated clubs, moments of the season (highest score, best bowling, fastest fifty, closest finish), Golden Bat and Golden Ball (all competitions together), Club of the Season (biggest climb in the club ranking), the Double, the Team of the Season (2 batters, 2 all-rounders, 2 bowlers and a captain) and the Player of the Season. Winners keep a badge on their player card; History has a Hall of Fame and every ceremony can be watched again.</li>
@@ -256,6 +256,11 @@ async function openProfile() {
       for (const oc of j.competitions || []) {
         const k = db.competitions.findIndex(c => c.id === oc.id);
         if (k < 0) continue;
+        if ((oc.edition || 0) > (db.competitions[k].edition || 0)) {      // started again online: drop this device's old version
+          const { seq, ...rest } = oc; db.competitions[k] = rest;
+          db.matches = db.matches.filter(m => m.compId !== oc.id);
+          continue;
+        }
         const mine = resultIds(db.competitions[k]), theirs = resultIds(oc);
         if (sameSetup(db.competitions[k], oc) && [...mine].every(id => theirs.has(id)) && (theirs.size > mine.size || db.competitions[k].rules !== oc.rules)) {
           const { seq, ...rest } = oc; db.competitions[k] = rest;
@@ -280,7 +285,7 @@ async function openProfile() {
   state.db = db;
   // career numbers are always worked out again from the scorecards, so they can never drift
   db.stats = C.computeStats(db);
-  if (applyFixes(db)) await save();
+  if (applyFixes(db, !(copy && copy.dirty && copy.db))) await save();
   state.match = null; state.ctx = null;
   restoreLive();
   state.screen = 'home';
@@ -294,7 +299,7 @@ async function openProfile() {
 
 // ---------- Putting back matches that went missing online ----------
 const resultIds = c => new Set((c.fixtures || []).filter(f => f.result).map(f => f.id));
-const sameSetup = (a, b) => a.kind === b.kind && a.season === b.season && (a.fixtures || []).length === (b.fixtures || []).length;
+const sameSetup = (a, b) => (a.edition || 0) === (b.edition || 0) && a.kind === b.kind && a.season === b.season && (a.fixtures || []).length === (b.fixtures || []).length;
 // a running season that a backup (this device's saved copy, or a downloaded history.json) has further than
 // the online version: every result online is in the backup too, and the backup has more
 function missingFrom(backup, db) {
@@ -664,7 +669,7 @@ function downloadHistory() {
 }
 
 // One-off fixes when a history is opened: format upgrades, fixed player renames, rating updates
-function applyFixes(db) {
+function applyFixes(db, fromCloud) {
   // the Testliga is gone: its seasons (Tests, scorecards and Test numbers) are deleted from the history
   const tests = (db.competitions || []).filter(c => c.kind === 'test');
   if (tests.length) {
@@ -678,6 +683,18 @@ function applyFixes(db) {
   const r = C.applyRenames(db);
   if (r) { changed = true; if (state.savedIds) for (const id of r.matches) state.savedIds.delete(id); }
   if (ratingsAfterSeason(db)) changed = true;
+  // club season 5 starts once more with lower scoring. Only ever from the online version: a device's own
+  // unsynced copy can be older than what is online, and must not restart anything.
+  const s5 = fromCloud ? C.restartSeason5(db) : null;
+  if (s5) {
+    changed = true;
+    state.pendingDeletes = (state.pendingDeletes || []).concat(s5.comps);
+    if (state.compHash) for (const id of s5.comps) delete state.compHash[id];
+    if (state.savedIds) for (const id of s5.removed) state.savedIds.delete(id);
+    if (state.ctx && s5.comps.includes(state.ctx.compId)) { state.match = null; state.ctx = null; }
+    try { const k = liveKey(), L = JSON.parse(localStorage.getItem(k) || 'null'); if (L && L.ctx && s5.comps.includes(L.ctx.compId)) localStorage.removeItem(k); } catch (_) { /* ignore */ }
+    setTimeout(() => showToast('Städteliga S5 and Städtepokal S6 start again, with fewer runs'), 1500);
+  }
   return changed;
 }
 // a finished club season (from Season 5 on) moves the ratings; say so once
