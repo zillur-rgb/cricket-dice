@@ -464,18 +464,20 @@ function tvBug() {
   const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
   if (!I || !M.teams || !M.teams[I.bat].players) return '';
   const bt = M.teams[I.bat], bw = M.teams[I.bowl];
-  const last = p => p ? esc(p.name.split(' ').slice(-1)[0]) : '';
+  // last names, shortened so the strip never runs into itself on a phone
+  const last = p => { if (!p) return ''; const n = p.name.split(' ').slice(-1)[0]; return esc(n.length > 9 ? n.slice(0, 8) + '.' : n); };
   const st = I.batters && I.batters[I.striker], sp = bt.players[I.striker];
   const bi = I.bowler != null ? I.bowler : I.lastOverBowler, bs = bi != null ? (I.bowlers[bi] || { wkts: 0, runs: 0 }) : null, bp = bi != null ? bw.players[bi] : null;
   const ov = `${Math.floor(I.balls / 6)}.${I.balls % 6}`;
-  const need = I.target ? `need ${Math.max(0, I.target - I.runs)} off ${Math.max(0, M.overs * 6 - I.balls)}` : `${M.overs} ov`;
-  return `<g class="tv-bug"><rect x="0" y="0" width="320" height="13"/><rect x="0" y="0" width="34" height="13" fill="${bt.color}"/>
-    <text x="17" y="9.3" class="tv-bug-team">${esc(bt.short || '')}</text>
-    <text x="38" y="9.3" class="tv-bug-score">${I.runs}/${I.wkts}</text><text x="70" y="9.3" class="tv-bug-dim">${ov} · ${need}</text>
-    ${sp && st ? `<text x="196" y="9.3" class="tv-bug-name">${last(sp)} <tspan class="tv-bug-score">${st.runs}*</tspan> <tspan class="tv-bug-dim">(${st.balls})</tspan></text>` : ''}
-    ${bp && bs ? `<text x="316" y="9.3" class="tv-bug-name" text-anchor="end">${last(bp)} <tspan class="tv-bug-score">${bs.wkts}-${bs.runs}</tspan></text>` : ''}</g>`;
+  const need = I.target ? ` · ${Math.max(0, I.target - I.runs)} off ${Math.max(0, M.overs * 6 - I.balls)}` : '';
+  // across the picture as shown (x 16 to 304)
+  return `<g class="tv-bug"><rect x="16" y="0" width="288" height="16"/><rect x="16" y="0" width="34" height="16" fill="${bt.color}"/>
+    <text x="33" y="11.3" class="tv-bug-team">${esc(bt.short || '')}</text>
+    <text x="54" y="11.3" class="tv-bug-score">${I.runs}/${I.wkts}</text><text x="78" y="11.3" class="tv-bug-dim">${ov}${need}</text>
+    ${sp && st ? `<text x="158" y="11.3" class="tv-bug-name">${last(sp)} <tspan class="tv-bug-score">${st.runs}*</tspan><tspan class="tv-bug-dim"> (${st.balls})</tspan></text>` : ''}
+    ${bp && bs ? `<text x="301" y="11.3" class="tv-bug-name" text-anchor="end">${last(bp)} <tspan class="tv-bug-score">${bs.wkts}-${bs.runs}</tspan></text>` : ''}</g>`;
 }
-const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x="86" y="100" width="148" height="${T.shot.name ? 30 : 22}" rx="4"/><text x="160" y="115.5">${esc(T.label)}</text>${T.shot.name ? `<text x="160" y="126" class="tv-shot">${esc(T.shot.name)}</text>` : ''}</g>`;
+const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x="80" y="98" width="160" height="${T.shot.name ? 34 : 24}" rx="4"/><text x="160" y="115">${esc(T.label)}</text>${T.shot.name ? `<text x="160" y="127" class="tv-shot">${esc(T.shot.name)}</text>` : ''}</g>`;
 function tvHTML(L, animating) {
   const T = L && L.tv;
   const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
@@ -488,7 +490,7 @@ function tvHTML(L, animating) {
   const r = b ? (1.4 + (b.y - 40) / 160 * 2.4) * (1 + b.h * 0.004) : 2;
   const banner = T && !animating && T.label ? tvBanner(T) : `<g class="tv-banner" id="tv-banner" opacity="0"></g>`;
   const shake = state.fresh && T && T.tone === 'W' ? ' shake' : '';
-  return `<div class="view-wrap tv-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}"><svg class="tv" viewBox="0 0 320 200" aria-label="The match on TV, from behind the bowler">
+  return `<div class="view-wrap tv-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}"><svg class="tv" viewBox="16 0 288 200" aria-label="The match on TV, from behind the bowler">
     ${tvGround()}
     ${tvBug()}
     <g id="tv-keeper" transform="translate(${f2(kx - 160)} 0)">${tvPlayer(160, 62, 0.62, fCol, { gloves: true, helmet: true })}</g>
