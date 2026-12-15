@@ -368,6 +368,8 @@ function teamSeasonLine(c, kind, id) {
     if (f && winnerOf(f) === id) { line = d === 1 ? 'Champion' : `${d}. Liga champion`; cls = d === 1 ? 'champ' : 'champ2'; }
     else if (f && (f.home === id || f.away === id)) { line = `${d}. Liga runner-up`; cls = 'runner'; }
     else if (fx.some(x => x.stage === 'SF' && x.result && winnerOf(x) !== id)) line = 'Lost in the semifinal';
+    const lpo = fx.find(x => x.stage === 'PO' && x.po && x.result);
+    if (lpo) line += (line ? ' · ' : '') + (winnerOf(lpo) === id ? 'won the play-off' : 'lost the play-off');
     table = `${d}. Liga · ${ordinal(pos(C.divTable(db, c, d)))}`;
     const mv = done ? C.ligaMoves(db, c) : null;
     if (mv && mv.down.includes(id)) table += ' · relegated';
@@ -396,7 +398,7 @@ function teamSeasonLine(c, kind, id) {
 // A club's honours across the Städteliga and the Städtepokal (a Double = division title + cup in one season)
 function clubHonours(id) {
   const db = state.db;
-  const h = { cup: 0, liga: { 1: 0, 2: 0, 3: 0 }, up: 0, down: 0, doubles: [] };
+  const h = { cup: 0, liga: { 1: 0, 2: 0, 3: 0, 4: 0 }, up: 0, down: 0, doubles: [] };
   const won = c => {
     const f = c.kind === 'liga' ? (c.divisions && C.ligaFinal(c, +Object.keys(c.divisions).find(k => c.divisions[k].includes(id)))) : c.fixtures.find(x => x.stage === 'F' && x.result);
     return !!(f && f.result.winner === id);
@@ -426,7 +428,7 @@ function honoursHTML(h) {
   if (h.doubles.length) chips.push(`<span class="hon dbl">⭐ Double ×${h.doubles.length} <small>(${h.doubles.map(x => `S${x.season}, ${x.d}. Liga`).join('; ')})</small></span>`);
   if (h.liga[1]) chips.push(`<span class="hon gold">🏆 Städteliga champion ×${h.liga[1]}</span>`);
   if (h.cup) chips.push(`<span class="hon gold">🏆 Städtepokal ×${h.cup}</span>`);
-  for (const d of [2, 3]) if (h.liga[d]) chips.push(`<span class="hon">🥈 ${d}. Liga champion ×${h.liga[d]}</span>`);
+  for (const d of [2, 3, 4]) if (h.liga[d]) chips.push(`<span class="hon">🥈 ${d}. Liga champion ×${h.liga[d]}</span>`);
   if (h.up) chips.push(`<span class="hon up">⬆ ${h.up} promotion${h.up === 1 ? '' : 's'}</span>`);
   if (h.down) chips.push(`<span class="hon down">⬇ ${h.down} relegation${h.down === 1 ? '' : 's'}</span>`);
   return chips.length ? `<div class="honours">${chips.join('')}</div>` : '<p class="muted" style="font-size:13px">No honours yet.</p>';
@@ -549,7 +551,8 @@ function acc(key, title, hint, body) {
 }
 function honoursHint(h) {
   const big = h.liga[1] + h.cup;
-  return big ? `🏆 ${big} title${big === 1 ? '' : 's'}` : (h.liga[2] + h.liga[3]) ? `${h.liga[2] + h.liga[3]} division title${h.liga[2] + h.liga[3] === 1 ? '' : 's'}` : '';
+  const dt = h.liga[2] + h.liga[3] + h.liga[4];
+  return big ? `🏆 ${big} title${big === 1 ? '' : 's'}` : dt ? `${dt} division title${dt === 1 ? '' : 's'}` : '';
 }
 function clubRecordsAcc(id, kind) {
   const db = state.db, pm = pmap();

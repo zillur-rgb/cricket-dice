@@ -38,7 +38,7 @@ function hallOfFameHTML() {
         <div><div class="cc-kicker">🎯 Golden Ball</div>${pl(A.goldenBall)}${A.goldenBall ? ` <span class="muted">${A.goldenBall.wkts}</span>` : ''}</div>
         <div><div class="cc-kicker">🏆 Städteliga</div>${ch('l1')}</div>
         <div><div class="cc-kicker">🏆 Städtepokal</div>${ch('cup')}</div>
-        <div><div class="cc-kicker">🥇 2. / 3. Liga</div>${ch('l2')} ${ch('l3')}</div>
+        <div><div class="cc-kicker">🥇 2. / 3.${A.comp.l4 ? ' / 4.' : ''} Liga</div>${ch('l2')} ${ch('l3')}${A.comp.l4 ? ' ' + ch('l4') : ''}</div>
         ${A.clubOfSeason ? `<div><div class="cc-kicker">📈 Club of the Season</div>${chipTeam('cup', A.clubOfSeason.id)}</div>` : ''}
         ${A.doubles.length ? `<div><div class="cc-kicker">🏆🏆 Double</div>${A.doubles.map(d => chipTeam('cup', d.id)).join(' ')}</div>` : ''}
         <div class="hof-team"><div class="cc-kicker">🧢 Team of the Season</div>${A.team.players.map(x => pl(x) + (x.pid === A.team.captain ? ' ©️' : '')).join(' · ')}</div>
@@ -86,11 +86,11 @@ function renderHistory() {
       <div class="cc-kicker">${c.kind === 'cup' ? 'Tournament' : 'League'} · Season ${c.season} · finished ${new Date(c.finishedAt).toLocaleDateString()}</div>
       <h2>${c.name} · Season ${c.season}</h2>
       <div class="hist-top">
-        <div class="hist-champ"><span class="trophy-s">🏆</span><div><b>${esc(S.champion)}</b> champions<div class="muted" style="font-size:13px">Runners-up: ${esc(S.runnerUp)}</div>${S.div2Champion ? `<div class="muted" style="font-size:13px">2. Liga champions: ${esc(S.div2Champion)}</div>` : ''}${S.divChampions ? [2, 3].filter(d => S.divChampions[d]).map(d => `<div class="muted" style="font-size:13px">${d}. Liga champions: ${esc(S.divChampions[d].champion)}</div>`).join('') : ''}${S.promoted ? `<div class="muted" style="font-size:13px">⬆ ${S.promoted.map(esc).join(', ')} · ⬇ ${S.relegated.map(esc).join(', ')}</div>` : ''}</div></div>
+        <div class="hist-champ"><span class="trophy-s">🏆</span><div><b>${esc(S.champion)}</b> champions<div class="muted" style="font-size:13px">Runners-up: ${esc(S.runnerUp)}</div>${S.div2Champion ? `<div class="muted" style="font-size:13px">2. Liga champions: ${esc(S.div2Champion)}</div>` : ''}${S.divChampions ? [2, 3, 4].filter(d => S.divChampions[d]).map(d => `<div class="muted" style="font-size:13px">${d}. Liga champions: ${esc(S.divChampions[d].champion)}</div>`).join('') : ''}${S.promoted ? `<div class="muted" style="font-size:13px">⬆ ${S.promoted.map(esc).join(', ')} · ⬇ ${S.relegated.map(esc).join(', ')}</div>` : ''}</div></div>
         ${S.playerOfSeries ? `<div class="hist-champ pos"><span class="trophy-s">👑</span><div><div class="cc-kicker">Player of the series</div><b><button class="plink" data-player="${S.playerOfSeries.pid}">${esc(S.playerOfSeries.name)}</button></b><div class="muted" style="font-size:13px">${S.playerOfSeries.runs} runs · ${S.playerOfSeries.wkts} wkt${S.playerOfSeries.wkts === 1 ? '' : 's'} · ${S.playerOfSeries.mat} matches</div></div></div>` : ''}
       </div>
       <div class="hist-grid">
-        ${ko(S.final)}${S.semifinals.map(ko).join('')}${S.div2Final ? ko(S.div2Final) : ''}${S.divChampions ? [2, 3].filter(d => S.divChampions[d]).map(d => ko(S.divChampions[d].final)).join('') : ''}${S.relegationPlayoff ? ko(S.relegationPlayoff) : ''}${S.promotionPlayoff ? ko(S.promotionPlayoff) : ''}
+        ${ko(S.final)}${S.semifinals.map(ko).join('')}${S.div2Final ? ko(S.div2Final) : ''}${S.divChampions ? [2, 3, 4].filter(d => S.divChampions[d]).map(d => ko(S.divChampions[d].final)).join('') : ''}${S.relegationPlayoff ? ko(S.relegationPlayoff) : ''}${S.ligaPlayoffs ? S.ligaPlayoffs.map(ko).join('') : ''}${S.promotionPlayoff ? ko(S.promotionPlayoff) : ''}
         <div class="hk"><div class="cc-kicker">Top run scorers</div>${lst(S.topRuns, 'runs')}</div>
         <div class="hk"><div class="cc-kicker">Top wicket takers</div>${lst(S.topWkts, 'wkts')}</div>
       </div>

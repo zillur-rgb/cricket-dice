@@ -189,7 +189,9 @@ function compCardHTML(kind) {
   const blurb = kind === 'league'
     ? `16 German states in two divisions · 7 players each · ${cfg.overs} overs · last man stands · 2 up, 2 down every season`
     : kind === 'liga'
-      ? (comp && comp.divisions && comp.divisions[1].length === 8
+      ? (comp && comp.divisions && comp.divisions[4]
+        ? `24 city clubs in four divisions of 6 · 5 players each · 6 overs · 1 up, 1 down and a play-off every season`
+        : comp && comp.divisions && comp.divisions[1].length === 8
         ? `24 city clubs in three divisions of 8 · 5 players each · 6 overs · 2 up, 2 down every season`
         : comp && comp.divisions && comp.divisions[1].length === 6
         ? `18 city clubs in three divisions of 6 · the same squads as the Städtepokal · ${cfg.overs} overs · 2 up, 2 down every season`
@@ -200,7 +202,7 @@ function compCardHTML(kind) {
         ? `20 city clubs · 6 players each · ${cfg.overs} overs · 5 groups of 4, a second round of 2 groups, then semifinals`
         : `21 city clubs · 6 players each · ${cfg.overs} overs · 7 groups of 3, then Round of 16, quarterfinals, semifinals and final`;
   let status = kind === 'liga' && !comp ? '<span class="muted">Starts with the next season</span>' : '<span class="muted">No season played yet</span>';
-  if (comp && comp.status === 'complete' && comp.kind === 'liga') status = `Season ${comp.season} champions: <b>${[1, 2, 3].map(d => comp.summary.divChampions[d] ? esc(comp.summary.divChampions[d].champion) : '–').join('</b> · <b>')}</b>`;
+  if (comp && comp.status === 'complete' && comp.kind === 'liga') status = `Season ${comp.season} champions: <b>${C.ligaDivs(comp).map(d => comp.summary.divChampions[d] ? esc(comp.summary.divChampions[d].champion) : '–').join('</b> · <b>')}</b>`;
   else if (comp && comp.status === 'complete') status = `Season ${comp.season} champions: <b>${esc(comp.summary.champion)}</b>`;
   else if (comp) {
     const done = comp.fixtures.filter(f => f.result).length;
@@ -369,24 +371,54 @@ function nextUpComp() {
 }
 // how many matches are left in the round this fixture belongs to
 const roundLeft = (comp, f) => C.pendingFixtures(comp).filter(x => x.stage === f.stage && x.round === f.round).length;
-function nextUpHTML() {
+// Colour of each competition: 1. Liga gold, 2. Liga silver, 3. Liga bronze, 4. Liga black, Städtepokal teal
+function compPill(comp, f) {
+  if (!comp || !f) return '';
+  if (comp.kind === 'cup') return '<span class="lgp lgcup">Städtepokal</span>';
+  if (comp.kind !== 'liga') return '';
+  if (f.stage === 'PO') return '<span class="lgp lgpo">Play-off</span>';
+  return f.div ? `<span class="lgp lg${f.div}">${f.div}. Liga</span>` : '';
+}
+// the next match: with 4 Ligas every round goes 4. Liga, 3. Liga, Städtepokal, 2. Liga, 1. Liga
+function nextUp() {
+  const x = C.nextClubFixture(state.db);
+  if (x) return { comp: x.comp, f: x.f, ordered: true };
   const comp = nextUpComp();
-  if (!comp) return '';
-  const f = C.pendingFixtures(comp)[0];
-  const other = [C.leagueKind(state.db), 'cup'].map(k => C.activeComp(state.db, k)).filter(c => c && c !== comp && C.pendingFixtures(c).length)[0];
+  return comp ? { comp, f: C.pendingFixtures(comp)[0], ordered: false } : null;
+}
+const blockName = (comp, f) => comp.kind === 'cup' ? 'Städtepokal' : f.stage === 'PO' ? 'play-offs' : `${f.div}. Liga`;
+function nextUpLeft(n) {
+  if (!n.ordered) {
+    const other = [C.leagueKind(state.db), 'cup'].map(k => C.activeComp(state.db, k)).filter(c => c && c !== n.comp && C.pendingFixtures(c).length)[0];
+    const left = roundLeft(n.comp, n.f);
+    return `${left} match${left === 1 ? '' : 'es'} left in this round${other ? `, then the ${esc(other.name)}` : ''}`;
+  }
+  // matches left in this block (same round, same Liga or the Städtepokal), then which block follows
+  const s = C.playSlot(n.comp, n.f), same = (c, f) => { const t = C.playSlot(c, f); return t[0] === s[0] && t[1] === s[1]; };
+  const comps = ['liga', 'cup'].map(k => C.activeComp(state.db, k)).filter(Boolean);
+  const all = comps.flatMap(c => C.orderedPending(c).map(f => ({ c, f, t: C.playSlot(c, f) })));
+  const left = all.filter(x => same(x.c, x.f)).length;
+  const after = all.filter(x => !same(x.c, x.f)).sort((a, b) => a.t[0] - b.t[0] || a.t[1] - b.t[1])[0];
+  return `${left} match${left === 1 ? '' : 'es'} left in the ${esc(blockName(n.comp, n.f))}${after ? `, then the ${esc(blockName(after.c, after.f))}` : ''}`;
+}
+function nextUpHTML() {
+  const n = nextUp();
+  if (!n) return '';
+  const { comp, f } = n;
   return `<div class="panel nextup">
     <div class="next-info">
-      <div class="cc-kicker">Next up · ${esc(fixtureLabel(comp, f))}</div>
+      <div class="cc-kicker">${compPill(comp, f)} Next up · ${esc(fixtureLabel(comp, f))}</div>
       <div class="next-teams">${chipTeam(comp.kind, f.home)}<span class="vs">vs</span>${chipTeam(comp.kind, f.away)}${derbyTag(f.home, f.away)}</div>
       ${h2hLine(comp.kind, f.home, f.away)}
-      <div class="muted" style="font-size:13px">${comp.overs} overs · ${esc(E.PITCHES[f.pitch].label)} pitch · ${roundLeft(comp, f)} match${roundLeft(comp, f) === 1 ? '' : 'es'} left in this round${other ? `, then the ${esc(other.name)}` : ''}</div>
+      <div class="muted" style="font-size:13px">${comp.overs} overs · ${esc(E.PITCHES[f.pitch].label)} pitch · ${nextUpLeft(n)}</div>
     </div>
     <div class="next-actions"><button class="primary" data-nu-play="${f.id}">Play</button><button class="secondary" data-nu-sim="${f.id}">Quick sim</button></div>
   </div>`;
 }
 function bindNextUp(el) {
-  const comp = nextUpComp();
-  if (!comp) return;
+  const n = nextUp();
+  if (!n) return;
+  const comp = n.comp;
   el.querySelectorAll('[data-nu-play]').forEach(b => b.onclick = () => playFixture(comp, b.dataset.nuPlay));
   el.querySelectorAll('[data-nu-sim]').forEach(b => b.onclick = () => {
     const f = comp.fixtures.find(x => x.id === b.dataset.nuSim);
@@ -420,10 +452,12 @@ function ceremonySlides(A) {
   if (mv.up[1] && mv.up[1].length) moves.push(item('⬆️', 'Up to the 1. Liga', names(mv.up[1])));
   if (mv.up[2] && mv.up[2].length) moves.push(item('⬆️', 'Up to the 2. Liga', names(mv.up[2])));
   if (mv.down[2] && mv.down[2].length) moves.push(item('⬇️', 'Down to the 2. Liga', names(mv.down[2])));
+  if (mv.up[3] && mv.up[3].length) moves.push(item('⬆️', 'Up to the 3. Liga', names(mv.up[3])));
   if (mv.down[3] && mv.down[3].length) moves.push(item('⬇️', 'Down to the 3. Liga', names(mv.down[3])));
+  if (mv.down[4] && mv.down[4].length) moves.push(item('⬇️', 'Down to the 4. Liga', names(mv.down[4])));
   if (moves.length) slides.push({ kind: 'list', title: 'Promoted and relegated', items: moves });
   // the four competitions, champion last
-  for (const k of ['l3', 'l2', 'cup', 'l1']) {
+  for (const k of ['l4', 'l3', 'l2', 'cup', 'l1'].filter(x => A.comp[x])) {
     const c = A.comp[k];
     const title = k === 'l1' ? '1. Liga · the Städteliga title' : k === 'cup' ? 'Städtepokal' : `${c.label}`;
     slides.push({ kind: 'comp', title, items: [
@@ -585,7 +619,7 @@ function clubSeasonAwards(n) {
   const squads = C.squadsFor(db, liga);
   const divs = {};
   const race = C.seriesRace(db, liga.id);
-  for (const d of [1, 2, 3]) {
+  for (const d of C.ligaDivs(liga)) {
     const pids = new Set(squads.filter(t => liga.divisions[d].includes(t.id)).flatMap(t => t.players));
     divs[d] = race.find(r => pids.has(r.pid)) || null;
   }
@@ -598,7 +632,7 @@ function clubSeasonAwardsHTML(A) {
   const card = (k, r, big) => r ? awardCard(k, r.name, club(r.pid).color, club(r.pid).name, line(r), r.pid, big) : '';
   return `<div class="season-awards">
     ${card(`Player of the Season · S${A.liga.season} Städteliga + S${A.cup.season} Städtepokal`, A.overall, true)}
-    <div class="award-row">${[1, 2, 3].map(d => card(`Best in the ${d}. Liga`, A.divs[d])).join('')}${card('Best in the Städtepokal', A.cupBest)}</div>
+    <div class="award-row">${Object.keys(A.divs).map(Number).map(d => card(`Best in the ${d}. Liga`, A.divs[d])).join('')}${card('Best in the Städtepokal', A.cupBest)}</div>
   </div>`;
 }
 function seasonAwardsHTML() {

@@ -15,7 +15,7 @@ function renderComp(kind) {
       : `<div style="margin-top:16px"><button class="primary" id="btn-new-season">Start season 1${C.clubEra(db) ? ' (Städteliga + Städtepokal)' : ''}</button></div>`;
     app.innerHTML = `<section>
       <div class="setup-hero"><h1>${cfg.name}</h1><p>${kind === 'liga' && C.big24(db)
-        ? `All 24 city clubs, 5 players each, with the same squads they use in the Städtepokal, in three divisions of 8: the 1. Liga, 2. Liga and 3. Liga. Every club plays its own division once (7 matches), 6 overs a side. The two openers don't bowl; the other three bowl in a fixed order by bowling rating: the third bowls over 1, the best overs 2, 4 and 6, the second best overs 3 and 5 (a 2nd over is bowled tired, −35 bowling; the 3rd is fresh again). Innings average about 62 runs. The top of each table is champion (most points, then net run rate). The bottom 2 of the 1. and 2. Liga go down, the top 2 of the 2. and 3. Liga go up.`
+        ? `All 24 city clubs, 5 players each, with the same squads they use in the Städtepokal, in four divisions of 6: the 1. to the 4. Liga. Every club plays its own division once (5 matches), 6 overs a side. The two openers don't bowl; the other three bowl in a fixed order by bowling rating: the third bowls over 1, the best overs 2, 4 and 6, the second best overs 3 and 5 (a 2nd over is bowled tired, −35 bowling; the 3rd is fresh again). Innings average about 55 runs. The top of each table is champion (most points, then net run rate). The winner of each lower Liga goes up and the last club of each upper Liga goes down; then the 5th of the upper Liga plays the 2nd of the lower Liga in a play-off, and the winner plays in the upper Liga next season.`
         : kind === 'cup' && C.big24(db)
         ? `24 city clubs, 5 players each, 6-over matches. The two openers don't bowl; the other three bowl in a fixed order by bowling rating: the third bowls over 1, the best overs 2, 4 and 6, the second best overs 3 and 5 (a 2nd over is bowled tired, −35 bowling; the 3rd is fresh again). Innings average about 65 runs, more than in the Städteliga. A batter retires not out after 14 balls. Last man stands: when everyone else is out, the last batter bats on alone. 6 groups of 4; the top 2 of each group and the 4 best third-placed clubs reach the Round of 16, then quarterfinals, semifinals and the final.`
         : kind === 'liga'
@@ -34,7 +34,7 @@ function renderComp(kind) {
     return;
   }
   const baseTabs = kind === 'liga'
-    ? [['div1', '1. Liga'], ['div2', '2. Liga'], ['div3', '3. Liga'], ...(comp && comp.tableOnly ? [] : [['playoffs', 'Playoffs']]), ['fixtures', 'Fixtures'], ['squads', 'Squads']]
+    ? [['div1', '1. Liga'], ['div2', '2. Liga'], ['div3', '3. Liga'], ...(comp && comp.divisions && comp.divisions[4] ? [['div4', '4. Liga'], ['playoffs', 'Play-offs']] : comp && comp.tableOnly ? [] : [['playoffs', 'Playoffs']]), ['fixtures', 'Fixtures'], ['squads', 'Squads']]
     : kind === 'league'
     ? comp.format === 'div'
       ? [['div1', '1. Liga'], ['div2', '2. Liga'], ['playoffs', 'Playoffs'], ['fixtures', 'Fixtures'], ['leaders', 'Leaders'], ['squads', 'Squads']]
@@ -48,7 +48,7 @@ function renderComp(kind) {
   let tab = state.compTab[kind];
   if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
   const done = comp.fixtures.filter(f => f.result).length;
-  const next = C.pendingFixtures(comp)[0];
+  const next = C.orderedPending(comp)[0] || C.pendingFixtures(comp)[0];
   const inStage = f => comp.stage === 'playoffs' ? f.stage !== 'league' : f.stage === comp.stage;
   const stageLeft = C.pendingFixtures(comp).filter(inStage).length;
 
@@ -82,7 +82,7 @@ function renderComp(kind) {
   } else {
     top = `<div class="next">
       <div class="next-info">
-        <div class="cc-kicker">Next match · ${esc(fixtureLabel(comp, next))}</div>
+        <div class="cc-kicker">${compPill(comp, next)} Next match · ${esc(fixtureLabel(comp, next))}</div>
         <div class="next-teams">${chipTeam(kind, next.home)}<span class="vs">vs</span>${chipTeam(kind, next.away)}${kind !== 'league' ? derbyTag(next.home, next.away) : ''}</div>
         ${h2hLine(kind, next.home, next.away)}
         <div class="muted" style="font-size:13px">${comp.overs} overs · ${esc(E.PITCHES[next.pitch].label)} pitch</div>
@@ -98,7 +98,7 @@ function renderComp(kind) {
 
   let body = '';
   if (tab === 'table') body = leagueTableHTML(comp);
-  else if (/^div[123]$/.test(tab)) body = divisionHTML(comp, +tab.slice(3));
+  else if (/^div[1234]$/.test(tab)) body = divisionHTML(comp, +tab.slice(3));
   else if (tab === 'groups') body = groupsHTML(comp);
   else if (tab === 'round2') body = round2HTML(comp);
   else if (tab === 'playoffs' || tab === 'knockout') body = bracketHTML(comp);
@@ -138,7 +138,7 @@ function renderComp(kind) {
     ${storeBanner()}
     <div class="panel">${top}</div>
     <div class="panel">
-      <div class="tabs scroll-tabs">${tabs.map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-ctab="${k}">${l}</button>`).join('')}</div>
+      <div class="tabs scroll-tabs">${tabs.map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}${kind === 'liga' && /^div[1-4]$/.test(k) ? ` lg${k.slice(3)}` : ''}" data-ctab="${k}">${kind === 'liga' && /^div[1-4]$/.test(k) ? '<span class="lgdot"></span>' : ''}${l}</button>`).join('')}</div>
       ${body}
     </div>
   </section>`;
@@ -185,7 +185,7 @@ function openTransfers(kind, opts) {
   if (!(opts && opts.afterCeremony) && n && C.seasonDone(state.db) && !ceremonySeen(n) && C.seasonCeremony(state.db, n)) { openCeremony(n, { draft: true }); return; }
   state.compKind = 'cup';
   state.transferPlan = C.planTransfers(state.db, 'cup');
-  state.draftShown = 1; stopDraftAuto();
+  state.draftShown = state.transferPlan && state.transferPlan.keep === 0 ? 0 : 1; stopDraftAuto();
   if (!state.transferPlan) { showToast('The draft opens when both competitions are finished'); return; }
   state.screen = 'transfers';
   render();
@@ -229,20 +229,20 @@ function draftLine(x) {
 
 // The draft is revealed in stages: stage 1 = every club's 1st keeper, stage 2 = 2nd keeper,
 // stage 2 + r = pick round r. `stage` Infinity shows everything.
-function draftStages(plan) { const picks = plan.picks || []; return (plan.keep || 2) + (picks.length ? picks[picks.length - 1].round : 0); }
+function draftStages(plan) { const picks = plan.picks || []; return (plan.keep ?? 2) + (picks.length ? picks[picks.length - 1].round : 0); }
 function draftParts(kind, plan, stage) {
-  const pm = pmap(), I = plan.info || {}, picks = plan.picks || [], keep = plan.keep || 2;
+  const pm = pmap(), I = plan.info || {}, picks = plan.picks || [], keep = plan.keep ?? 2;
   const team = id => C.teamOf(state.db, kind, id) || { name: id, short: id, color: '#888' };
   const short = id => id ? esc(team(id).short || team(id).name) : 'no team';
   const total = draftStages(plan), rounds = total - keep;
   stage = Math.min(stage, total);
   const done = stage >= total;
   const keptShown = Math.min(stage, keep), roundShown = Math.max(0, stage - keep);
-  const nextLabel = stage < keep ? `${stage + 1}${stage === 0 ? 'st' : 'nd'} keepers` : `Round ${roundShown + 1} of ${rounds}`;
+  const nextLabel = stage < keep ? (keep === 1 ? 'keepers' : `${stage + 1}${stage === 0 ? 'st' : 'nd'} keepers`) : `Round ${roundShown + 1} of ${rounds}`;
   const status = done
     ? `<div class="dr-pick-no">Draft complete · ${plan.teams.reduce((n, t) => n + t.kept.length, 0)} kept + ${picks.length} picks</div><div class="muted">Every squad is full. Draft ratings are gone again: from now on matches use the normal ratings.</div>`
-    : stage === 0 ? `<div class="dr-pick-no">Ready</div><div class="dr-clock">First: each club shows the 1st player it keeps</div>`
-    : `<div class="dr-pick-no">${stage <= keep ? `${stage === 1 ? '1st' : '2nd'} keepers shown` : `Round ${roundShown} of ${rounds} done`}</div><div class="dr-clock">Next: ${nextLabel}</div>`;
+    : stage === 0 ? `<div class="dr-pick-no">Ready</div><div class="dr-clock">${keep ? 'First: each club shows the player it keeps' : `Nobody is kept: round 1 starts${plan.order === 'ranking' ? ', club ranking 1 picks first' : ''}`}</div>`
+    : `<div class="dr-pick-no">${stage <= keep ? (keep === 1 ? 'Keepers shown' : `${stage === 1 ? '1st' : '2nd'} keepers shown`) : `Round ${roundShown} of ${rounds} done`}</div><div class="dr-clock">Next: ${nextLabel}</div>`;
   const sub = (pid, extra) => { const p = pm[pid], d = I[pid]; return `<span class="dr-sub">${d ? `draft ${d.draft} (overall ${d.rating}) · ` : ''}bat ${p.bat} · bowl ${p.bowl}${extra || ''}</span><span class="dr-sub dr-perf">${d ? draftLine(d) : ''}</span>`; };
   const pickRow = (x, isNew) => {
     const p = pm[x.pid], d = I[x.pid];
@@ -268,7 +268,7 @@ function draftParts(kind, plan, stage) {
     const rows = picks.filter(x => x.round === r).map(x => pickRow(x, r === roundShown && stage > keep)).join('');
     blocks.push(`<li class="dr-stage">Round ${r}</li>${rows}`);
   }
-  for (let k = keptShown - 1; k >= 0; k--) blocks.push(`<li class="dr-stage">${k === 0 ? '1st' : '2nd'} keepers</li>${plan.teams.map(t => keepRow(t, k, stage === k + 1)).join('')}`);
+  for (let k = keptShown - 1; k >= 0; k--) blocks.push(`<li class="dr-stage">${keep === 1 ? 'Keepers' : k === 0 ? '1st keepers' : '2nd keepers'}</li>${plan.teams.map(t => keepRow(t, k, stage === k + 1)).join('')}`);
   const feed = blocks.join('');
   const shownPicks = picks.filter(x => x.round <= roundShown);
   const revealed = new Set(shownPicks.map(x => x.pid).concat(plan.teams.flatMap(t => t.kept.slice(0, keptShown))));
@@ -296,7 +296,7 @@ function draftHTML(kind, plan) {
   if (!plan.picks) return transfersHTML(kind, plan, `How the squads changed after season ${plan.fromSeason}.`);
   const P = draftParts(kind, plan, Infinity);
   const pm = pmap();
-  return `<p class="muted note" style="margin-top:0">The draft after season ${plan.fromSeason}: each team kept ${plan.keep || 2}, then ${plan.picks.length} picks in snake order.</p>
+  return `<p class="muted note" style="margin-top:0">The draft after season ${plan.fromSeason}: ${(plan.keep ?? 2) ? `each team kept ${plan.keep ?? 2}, then` : 'nobody was kept;'} ${plan.picks.length} picks in snake order${plan.order === 'ranking' ? ' by the club ranking (rank 1 picked first in round 1)' : ''}.</p>
     <div class="dr-cols"><div><h3 class="po-h">Picks</h3><ol class="dr-feed">${P.feed.replace(/ class="dr-new"/g, '')}</ol></div>
     <div><h3 class="po-h">Squads</h3><div class="tw-grid dr-squads">${P.squads}</div>
     ${plan.unsigned && plan.unsigned.length ? `<p class="muted note">Not picked: ${plan.unsigned.map(pid => `<button class="plink" data-player="${pid}">${esc(pm[pid].name)}</button>`).join(', ')}</p>` : ''}</div></div>`;
@@ -335,7 +335,7 @@ function renderTransfers() {
     $('dr-left').textContent = P.poolLeft ? `· ${P.poolLeft} left` : '';
     $('dr-squads').innerHTML = P.squads;
     for (const id of ['dr-next', 'dr-skip']) $(id).hidden = P.done;
-    $('dr-next').textContent = state.draftShown < (plan.keep || 2) ? `Show ${P.nextLabel}` : 'Pick next round';
+    $('dr-next').textContent = state.draftShown < (plan.keep ?? 2) ? `Show ${P.nextLabel}` : 'Pick next round';
     $('tw-start').hidden = !P.done;
     $('dr-feed').scrollTop = 0;
     bindPlayerLinks(app);
@@ -583,10 +583,20 @@ function divisionHTML(comp, d) {
     const mv = prev && prev.summary && prev.summary.moves;
     const nm = id => esc(tname('liga', id));
     const came = mv ? [...(mv.upTo[d] || []).map(id => `${nm(id)} ⬆`), ...(mv.downTo[d] || []).map(id => `${nm(id)} ⬇`)] : [];
-    const fresh = d === 3 && prev ? comp.divisions[3].filter(id => !prev.divisions || ![1, 2, 3].some(k => prev.divisions[k].includes(id))) : [];
+    const fresh = d === 3 && prev && !comp.divisions[4] ? comp.divisions[3].filter(id => !prev.divisions || ![1, 2, 3].some(k => prev.divisions[k].includes(id))) : [];
     came.push(...fresh.map(id => `${nm(id)} (new)`));
-    const intro = came.length ? `<p class="muted note" style="margin-top:0">New in the ${d}. Liga this season: <b>${came.join(', ')}</b></p>`
+    if (comp.seededBy === 'regrouped') came.length = 0;
+    const intro = comp.seededBy === 'regrouped' && d === 1 ? `<p class="muted note" style="margin-top:0">First season with 4 Ligas of 6: the 24 clubs are placed by last season's divisions and tables.</p>`
+      : came.length ? `<p class="muted note" style="margin-top:0">New in the ${d}. Liga this season: <b>${came.join(', ')}</b></p>`
       : comp.seededBy && d === 1 ? `<p class="muted note" style="margin-top:0">First Städteliga season: divisions set by ${comp.seededBy === 'cup' ? 'how far each club got in the last Städtepokal' : 'squad strength'}.</p>` : '';
+    if (comp.divisions[4]) {
+      const n4 = 4;
+      const cls4 = (i, n) => [i < 1 ? 'q' : '', d > 1 && i === 0 ? 'up' : '', (d > 1 && i === 1) || (d < n4 && i === n - 2) ? 'po' : '', d < n4 && i === n - 1 ? 'rel' : ''].filter(Boolean).join(' ');
+      const note4 = `<span class="zone q">Top of the table</span> wins the ${d === 1 ? 'Städteliga' : `${d}. Liga title`}.`
+        + (d > 1 ? ` <span class="zone up">The winner</span> goes up to the ${d - 1}. Liga; <span class="zone po">2nd</span> plays the ${d - 1}. Liga's 5th in a play-off.` : '')
+        + (d < n4 ? ` <span class="zone po">5th</span> plays the ${d + 1}. Liga's 2nd in a play-off; <span class="zone rel">the last club</span> goes down to the ${d + 1}. Liga.` : '');
+      return `<div class="lg-head"><span class="lgp lg${d}">${d}. Liga</span></div>` + intro + standingsTable('liga', rows, 0, cls4) + `<p class="muted note">${note4} The title, promotion and relegation go by this table; the play-off winner plays in the upper Liga next season. Win 2 pts. Level on points: net run rate decides.</p>` + divLeadersHTML(comp, d);
+    }
     const ch = C.ligaChangeover(state.db, comp);
     const down = ch === 'to8' ? 0 : ch ? (d === 1 ? 1 : 0) : (d < 3 ? 2 : 0);
     const upN = ch === 'to8' && d === 2 ? 1 : 2;
@@ -651,6 +661,12 @@ function koMatchHTML(comp, f) {
 }
 function bracketHTML(comp) {
   const st = s => comp.fixtures.filter(f => f.stage === s);
+  if (comp.kind === 'liga' && comp.divisions && comp.divisions[4]) {
+    const po = k => comp.fixtures.find(f => f.stage === 'PO' && f.po === k);
+    return `${comp.stage === 'league' ? '<p class="muted note" style="margin-top:0">These matches are set when the league stage is finished.</p>' : ''}
+      <div class="bracket">${[1, 2, 3].map(k => `<div class="bcol"><h3>${k}. Liga 5th v ${k + 1}. Liga 2nd</h3><p class="muted note" style="margin:0 0 6px">The winner plays in the ${k}. Liga next season, the loser in the ${k + 1}. Liga</p><div class="bcol-list">${koMatchHTML(comp, po(k))}</div></div>`).join('')}</div>
+      <p class="muted note">The winner of each lower Liga goes up and the last club of each upper Liga goes down directly. A tied play-off is decided on boundary count.</p>`;
+  }
   if (comp.kind === 'liga') {
     const col = (s, d, label, n) => { const l = st(s).filter(f => f.div === d); return `<div class="bcol"><h3>${label}</h3><div class="bcol-list">${Array.from({ length: n }, (_, i) => koMatchHTML(comp, l[i])).join('')}</div></div>`; };
     return `${comp.stage === 'league' ? '<p class="muted note" style="margin-top:0">These matches are set when the league stage is finished.</p>' : ''}
@@ -694,7 +710,9 @@ function bracketHTML(comp) {
 function fixturesHTML(comp) {
   const kind = comp.kind;
   const groups = [];
-  for (const f of comp.fixtures) {
+  const four = comp.kind === 'liga' && comp.divisions && comp.divisions[4];
+  const order = four ? comp.fixtures.map((f, i) => ({ f, i, s: C.playSlot(comp, f) })).sort((a, b) => a.s[0] - b.s[0] || a.s[1] - b.s[1] || a.i - b.i).map(x => x.f) : comp.fixtures;
+  for (const f of order) {
     const key = f.stage === 'league' ? `Round ${f.round}` : f.stage === 'group' ? `Group stage · matchday ${f.round}` : f.stage === 'R2' ? `Second round · round ${f.round}` : C.STAGE_LABEL[f.stage];
     let g = groups.find(x => x.key === key); if (!g) groups.push(g = { key, list: [] });
     g.list.push(f);
@@ -702,7 +720,7 @@ function fixturesHTML(comp) {
   // show unfinished rounds first, newest results after
   const open = groups.filter(g => g.list.some(f => !f.result)), closed = groups.filter(g => g.list.every(f => f.result)).reverse();
   return [...open, ...closed].map(g => `<div class="fx-group"><h3>${g.key}</h3>${g.list.map(f => `<div class="fx">
-      <div class="fx-teams">${f.group ? `<span class="gtag">${f.group}</span>` : f.div ? `<span class="gtag">${f.div}. Liga</span>` : ''}${chipTeam(kind, f.home)}<span class="vs">v</span>${chipTeam(kind, f.away)}${f.home && f.away && kind !== 'league' ? derbyTag(f.home, f.away) : ''}</div>
+      <div class="fx-teams">${f.group ? `<span class="gtag">${f.group}</span>` : f.div && comp.kind === 'liga' ? `<span class="lgp lg${f.div}">${f.div}. Liga</span>` : f.div ? `<span class="gtag">${f.div}. Liga</span>` : f.stage === 'PO' && comp.kind === 'liga' ? '<span class="lgp lgpo">Play-off</span>' : ''}${chipTeam(kind, f.home)}<span class="vs">v</span>${chipTeam(kind, f.away)}${f.home && f.away && kind !== 'league' ? derbyTag(f.home, f.away) : ''}</div>
       <div class="fx-res">${f.result ? `<button class="plink" data-match="${f.id}">${esc(f.result.text)}</button>` : `<button class="mini" data-play="${f.id}">Play</button><button class="mini ghost" data-sim="${f.id}">Sim</button>`}</div>
     </div>`).join('')}</div>`).join('');
 }
