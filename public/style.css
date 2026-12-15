@@ -1067,23 +1067,30 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 .dlegend b { display: inline-grid; place-items: center; min-width: 20px; height: 18px; border-radius: 5px; color: #14130c; font-size: 11px; padding: 0 4px; }
 .dlegend b.seg-0, .dlegend b.seg-W { color: #fff; }
 .dlegend span.on { color: var(--text); border-color: var(--text); }
-.fv { display: block; width: 100%; max-width: 330px; margin: 0 auto; }
-.fv-out { fill: #1f5134; } .fv-in { fill: #24603d; }
-.fv-rope { fill: none; stroke: #f3ecd8; stroke-width: 1.6; stroke-dasharray: 3 3; opacity: .85; }
-.fv-ring { fill: none; stroke: #f3ecd8; stroke-width: .8; stroke-dasharray: 2 4; opacity: .35; }
-.fv-pitch { fill: #c9b48a; }
+.fv { display: block; width: 100%; max-width: min(560px, 100%); margin: 0 auto; }
+.fv-stand { fill: #10161a; }
+.fv-stripe { fill: rgba(255,255,255,.045); }
+.fv-rope { fill: none; stroke: #f7f3e8; stroke-width: 1.4; opacity: .95; }
+.fv-ring { fill: none; stroke: #f7f3e8; stroke-width: .7; stroke-dasharray: 2.2 2.8; opacity: .45; }
+.fv-square { fill: rgba(255,255,255,.05); }
+.fv-pitch { stroke: rgba(0,0,0,.18); stroke-width: .3; }
+.fv-worn { fill: rgba(120,90,50,.28); }
+.fv-crease { fill: none; stroke: #fbf8f0; stroke-width: .45; }
 .fv-stump, .fv-bail { fill: #f3ecd8; } .fv-stump.down { fill: var(--o-w); }
-.fv-f { fill: #e8efe9; stroke: #0c1a14; stroke-width: 1; }
-.fv-f.go { fill: var(--accent); }
-.fv-b { fill: #f2c94c; stroke: #0c1a14; stroke-width: 1; }
+.fv-pshadow { fill: rgba(0,0,0,.28); }
+.fv-body { fill: var(--tc, #e8efe9); stroke: rgba(0,0,0,.55); stroke-width: .6; }
+.fv-body.go { stroke: var(--accent); stroke-width: 1.6; }
+.fv-head { fill: #e7c3a0; stroke: rgba(0,0,0,.35); stroke-width: .3; }
+.fv-helmet { fill: #1d2b4a; stroke: rgba(255,255,255,.35); stroke-width: .3; }
+.fv-glove { fill: #f2f2f2; stroke: rgba(0,0,0,.4); stroke-width: .25; }
 .fv-ball { fill: #fff; stroke: #b8262a; stroke-width: 1.2; }
 .fv-shadow { fill: rgba(0,0,0,.35); }
-.fv-trail { stroke-width: 2; stroke-linecap: round; opacity: .9; stroke: var(--o-1); }
+.fv-trail { stroke-width: 1.3; stroke-linecap: round; opacity: .9; stroke: var(--o-1); }
 .seg-stroke-0 { stroke: var(--o-dot); } .seg-stroke-1 { stroke: var(--o-1); } .seg-stroke-2 { stroke: var(--o-2); } .seg-stroke-3 { stroke: var(--o-3); }
 .seg-stroke-4 { stroke: var(--o-4); } .seg-stroke-6 { stroke: var(--o-6); } .seg-stroke-W { stroke: var(--o-w); } .seg-stroke-5 { stroke: var(--o-4); }
 .fv .pop { animation: fv-pop .5s ease; transform-box: fill-box; transform-origin: center; }
 @keyframes fv-pop { 30% { transform: scale(1.7); } 100% { transform: scale(1); } }
-@media (max-width: 760px) { .fv { max-width: 300px; } .dtable { height: 136px; } }
+@media (max-width: 760px) { .dtable { height: 136px; } }
 
 
 /* ---------- end of an over ---------- */
