@@ -1169,3 +1169,11 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
   .delivery:has(.tv-view) .view-wrap { width: 100%; height: 100%; display: grid; place-items: center; }
   .delivery .tv { width: auto; height: 100vh; height: 100dvh; max-width: 100%; border-radius: 0; }
 }
+/* TV view on a computer: the picture and the scorecard on the left, batters, bowlers and bowling figures on the right */
+@media (min-width: 861px) { .match.tvl { grid-template-columns: minmax(0, 1.9fr) minmax(340px, 1fr); } .match.tvl .col-side { display: flex; flex-direction: column; gap: 16px; } }
+.tv-players .bw-when { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+.set-lbl { flex: 1 1 100%; font-size: 14px; color: var(--muted); }
+.match.tvl .tv-players { grid-template-columns: minmax(0, 1fr); }
+.match.tvl .o-6 table.card th, .match.tvl .o-6 table.card td { padding-left: 3px; padding-right: 3px; }
+.match.tvl .o-6 .how { white-space: nowrap; }
+@media (min-width: 861px) { .match.tvl .o-6 .table-scroll table.card { min-width: 0; } }
