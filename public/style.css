@@ -1156,3 +1156,6 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 .tv-banner text.tv-shot { font-size: 9px; font-weight: 600; letter-spacing: .3px; opacity: .9; }
 /* TV view on a phone: the picture runs to the edges of its panel */
 @media (max-width: 760px) { .delivery:has(.tv-view) { padding: 0; overflow: hidden; } .delivery .tv { border-radius: 0; max-width: 100%; } }
+.tv-over rect { fill: rgba(8,14,18,.85); }
+.tv-tok { fill: #55675c; } .tv-tok.t4 { fill: var(--o-4); } .tv-tok.t6 { fill: var(--o-6); } .tv-tok.tW { fill: var(--o-w); } .tv-tok.tx { fill: #e8a047; }
+.tv-tok-t { font-family: var(--body); font-size: 5.6px; font-weight: 800; fill: #fff; text-anchor: middle; }
