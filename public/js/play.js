@@ -34,7 +34,7 @@ function renderPlay() {
   decidePlans();
   app.innerHTML = `<section class="match">
     <div class="col col-main">
-      <div class="o-1">${scoreboardHTML()}</div>
+      ${viewMode() === 'tv' ? '' : `<div class="o-1">${scoreboardHTML()}</div>`}
       <div class="o-live">${mobileLiveHTML()}</div>
       <div class="o-2 panel delivery" id="delivery" style="cursor:pointer">${deliveryInner(false)}</div>
       ${autoPlans() ? '' : `<div class="o-4">${plansHTML()}</div>`}

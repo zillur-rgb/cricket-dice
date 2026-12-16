@@ -501,17 +501,17 @@ function tvGround() {
   if (TV_GROUND) return TV_GROUND;
   let crowd = '';
   const shirts = ['#d9d4c7', '#c0504d', '#4f81bd', '#e8c547', '#9bbb59', '#f2f2f2', '#8064a2', '#e67e22'];
-  for (let row = 0; row < 4; row++) for (let i = 0; i < 70; i++) crowd += `<circle cx="${f2(i * 4.7 + (row % 2) * 2.3 - 4)}" cy="${f2(8 + row * 5.5)}" r="1.5" fill="${shirts[(i * 3 + row * 5) % shirts.length]}" opacity="${(0.5 + ((i * 7 + row) % 5) * 0.1).toFixed(2)}"/>`;
+  for (let row = 0; row < 4; row++) for (let i = -24; i < 94; i++) crowd += `<circle cx="${f2(i * 4.7 + (row % 2) * 2.3 - 4)}" cy="${f2(8 + row * 5.5)}" r="1.5" fill="${shirts[(i * 3 + row * 5) % shirts.length]}" opacity="${(0.5 + ((i * 7 + row) % 5) * 0.1).toFixed(2)}"/>`;
   let stripes = '';
-  for (let i = -9; i <= 9; i += 2) stripes += `<polygon class="tv-stripe" points="${160 + i * 9},40 ${160 + (i + 1) * 9},40 ${160 + (i + 1) * 60},200 ${160 + i * 60},200"/>`;
+  for (let i = -17; i <= 17; i += 2) stripes += `<polygon class="tv-stripe" points="${160 + i * 9},40 ${160 + (i + 1) * 9},40 ${160 + (i + 1) * 67},216 ${160 + i * 67},216"/>`;
   TV_GROUND = `<defs><linearGradient id="tv-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1620"/><stop offset="1" stop-color="#1b2a33"/></linearGradient>
       <linearGradient id="tv-grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b6a3b"/><stop offset="1" stop-color="#3f8c50"/></linearGradient>
       <linearGradient id="tv-strip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c7b184"/><stop offset="1" stop-color="#dccb9f"/></linearGradient></defs>
-    <rect width="320" height="40" fill="url(#tv-sky)"/>${crowd}
-    <rect class="tv-boards" y="32" width="320" height="8"/>
-    <rect y="40" width="320" height="160" fill="url(#tv-grass)"/>${stripes}
-    <path class="tv-rope" d="M0 44 Q160 41 320 44"/>
-    <polygon points="143,56 177,56 201,200 119,200" fill="url(#tv-strip)" class="tv-pitch"/>
+    <rect x="-120" width="560" height="40" fill="url(#tv-sky)"/>${crowd}
+    <rect class="tv-boards" x="-120" y="32" width="560" height="8"/>
+    <rect x="-120" y="40" width="560" height="176" fill="url(#tv-grass)"/>${stripes}
+    <path class="tv-rope" d="M-120 46 Q160 40 440 46"/>
+    <polygon points="143,56 177,56 203.7,216 116.3,216" fill="url(#tv-strip)" class="tv-pitch"/>
     <ellipse class="tv-worn" cx="160" cy="86" rx="7" ry="2.8"/><ellipse class="tv-worn" cx="160" cy="168" rx="13" ry="5"/>
     <path class="tv-crease" d="M138 80H182M132 178H188M149 73.5H171M128.5 190H191.5"/>`;
   return TV_GROUND;
@@ -533,7 +533,7 @@ function tvPlayer(x, y, s, col, opts = {}) {
 const tvTok = t => { const c = t === '4' ? 't4' : t === '6' ? 't6' : t === 'W' ? 'tW' : /^(wd|nb)/i.test(t) ? 'tx' : ''; return c; };
 // the score strip across the top, like on TV: batting side, score, overs (and what is needed), striker, bowler;
 // under it on the right, this over ball by ball
-function tvBug() {
+function tvBug(x0 = 16, x1 = 304) {
   const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
   if (!I || !M.teams || !M.teams[I.bat].players) return '';
   const bt = M.teams[I.bat], bw = M.teams[I.bowl];
@@ -544,19 +544,44 @@ function tvBug() {
   const ov = `${Math.floor(I.balls / 6)}.${I.balls % 6}`;
   const need = I.target ? ` · ${Math.max(0, I.target - I.runs)} off ${Math.max(0, M.overs * 6 - I.balls)}` : '';
   const toks = (I.overLog && I.overLog.length ? I.overLog[I.overLog.length - 1] : []) || [];
-  const w = 14 + toks.length * 11;
-  const over = toks.length ? `<g class="tv-over"><rect x="${f2(304 - w)}" y="17" width="${f2(w)}" height="13" rx="3"/>${toks.map((t, i) => {
-    const cx = 304 - w + 9 + i * 11 + 2;
-    return `<circle cx="${f2(cx)}" cy="23.5" r="4.6" class="tv-tok ${tvTok(String(t))}"/><text x="${f2(cx)}" y="25.6" class="tv-tok-t">${esc(/^nb/.test(String(t)) ? 'nb' : String(t))}</text>`;
+  const w = 14 + toks.length * 11, mid = (x0 + x1) / 2;
+  const over = toks.length ? `<g class="tv-over"><rect x="${f2(x1 - w)}" y="31" width="${f2(w)}" height="13" rx="3"/>${toks.map((t, i) => {
+    const cx = x1 - w + 9 + i * 11 + 2;
+    return `<circle cx="${f2(cx)}" cy="37.5" r="4.6" class="tv-tok ${tvTok(String(t))}"/><text x="${f2(cx)}" y="39.6" class="tv-tok-t">${esc(/^nb/.test(String(t)) ? 'nb' : String(t))}</text>`;
   }).join('')}</g>` : '';
-  // across the picture as shown (x 16 to 304)
-  return `<g class="tv-bug"><rect x="16" y="0" width="288" height="16"/><rect x="16" y="0" width="34" height="16" fill="${bt.color}"/>
-    <text x="33" y="11.3" class="tv-bug-team">${esc(bt.short || '')}</text>
-    <text x="54" y="11.3" class="tv-bug-score">${I.runs}/${I.wkts}</text><text x="78" y="11.3" class="tv-bug-dim">${ov}${need}</text>
-    ${sp && st ? `<text x="158" y="11.3" class="tv-bug-name">${last(sp)} <tspan class="tv-bug-score">${st.runs}*</tspan><tspan class="tv-bug-dim"> (${st.balls})</tspan></text>` : ''}
-    ${bp && bs ? `<text x="301" y="11.3" class="tv-bug-name" text-anchor="end">${last(bp)} <tspan class="tv-bug-score">${bs.wkts}-${bs.runs}</tspan></text>` : ''}</g>${over}`;
+  // across the picture as shown
+  return `<g class="tv-bug"><rect x="${x0}" y="0" width="${x1 - x0}" height="16"/><rect x="${x0}" y="0" width="34" height="16" fill="${bt.color}"/>
+    <text x="${x0 + 17}" y="11.3" class="tv-bug-team">${esc(bt.short || '')}</text>
+    <text x="${x0 + 38}" y="11.3" class="tv-bug-score">${I.runs}/${I.wkts}</text><text x="${x0 + 62}" y="11.3" class="tv-bug-dim">${ov}${need}</text>
+    ${sp && st ? `<text x="${f2(mid - 2)}" y="11.3" class="tv-bug-name">${last(sp)} <tspan class="tv-bug-score">${st.runs}*</tspan><tspan class="tv-bug-dim"> (${st.balls})</tspan></text>` : ''}
+    ${bp && bs ? `<text x="${x1 - 3}" y="11.3" class="tv-bug-name" text-anchor="end">${last(bp)} <tspan class="tv-bug-score">${bs.wkts}-${bs.runs}</tspan></text>` : ''}</g>${over}`;
+}
+// the line under the score strip: what the scoreboard card shows (run rates, target, partnership, the opponent)
+function tvLower(x0 = 16, x1 = 304) {
+  const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
+  if (!I || !M.teams) return '';
+  const crr = I.balls ? I.runs * 6 / I.balls : 0, left = M.overs * 6 - I.balls;
+  const items = [['CRR', crr.toFixed(2)]];
+  if (I.target) { items.push(['RRR', left > 0 ? (Math.max(0, I.target - I.runs) * 6 / left).toFixed(2) : '–'], ['Target', I.target]); }
+  else items.push(['Proj', I.balls ? Math.round(crr * M.overs) : '–']);
+  if (I.partnership) items.push(["P'ship", `${I.partnership.runs} (${I.partnership.balls})`]);
+  const narrow = x1 - x0 < 330, ot = M.teams[I.bowl];
+  const opp = ot && (narrow ? ot.short || ot.name : ot.name);
+  const pp = typeof E !== 'undefined' && E.phaseOf && !I.superOver && E.phaseOf(M, I) === 'powerplay';
+  return `<g class="tv-lower"><rect x="${x0}" y="16" width="${x1 - x0}" height="14"/>
+    <text x="${x0 + 6}" y="26">${items.map(([k, v]) => `<tspan class="tv-low-k">${k} </tspan><tspan class="tv-low-v">${esc(v)}</tspan>`).join('<tspan class="tv-low-k">  ·  </tspan>')}</text>
+    <text x="${x1 - 6}" y="26" text-anchor="end">${pp ? `<tspan class="tv-low-pp">${narrow ? 'PP' : 'POWERPLAY'}  </tspan>` : ''}<tspan class="tv-low-k">vs </tspan><tspan class="tv-low-v">${esc(opp || '')}</tspan></text></g>`;
 }
 const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x="80" y="140" width="160" height="${T.shot.name ? 34 : 24}" rx="4"/><text x="160" y="157">${esc(T.label)}</text>${T.shot.name ? `<text x="160" y="169" class="tv-shot">${esc(T.shot.name)}</text>` : ''}</g>`;
+// a phone held sideways shows more of the ground on each side
+const tvWide = () => !!(window.matchMedia && matchMedia('(orientation: landscape) and (max-height: 520px)').matches);
+const tvSpan = () => {
+  if (!tvWide()) return [16, 304];
+  const de = document.documentElement, w = Math.max(288, Math.min(540, 216 * (de.clientWidth || window.innerWidth) / Math.max(1, window.innerHeight)));
+  return [Math.round(160 - w / 2), Math.round(160 + w / 2)];
+};
+// the score strip and the lower third as they are now (kept from before a ball until it has been played out)
+const tvBugsNow = () => { const [x0, x1] = tvSpan(); return { top: tvBug(x0, x1), low: tvLower(x0, x1) }; };
 function tvHTML(L, animating) {
   const T = L && L.tv;
   const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
@@ -570,9 +595,10 @@ function tvHTML(L, animating) {
   const banner = T && !animating && T.label ? tvBanner(T) : `<g class="tv-banner" id="tv-banner" opacity="0"></g>`;
   const shake = state.fresh && T && T.tone === 'W' ? ' shake' : '';
   const sp = tvRunPos(T, 'str', t), np = tvRunPos(T, 'ns', t), fp = T ? tvFielderPos(T, t) : null;
-  return `<div class="view-wrap tv-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}"><svg class="tv" viewBox="16 0 288 200" aria-label="The match on TV, from behind the bowler">
+  const [x0, x1] = tvSpan();
+  const bug = animating && L && L.bugBefore != null ? L.bugBefore : tvBugsNow();
+  return `<div class="view-wrap tv-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}"><svg class="tv" viewBox="${x0} 0 ${x1 - x0} 216" aria-label="The match on TV, from behind the bowler">
     ${tvGround()}
-    ${animating && L && L.bugBefore != null ? L.bugBefore : tvBug()}
     <g id="tv-keeper" transform="translate(${f2(kx - 160)} 0)">${tvPlayer(160, 62, 0.62, fCol, { gloves: true, helmet: true })}</g>
     ${tvStumps(160, 74, 13, 3.4, 'tv-stumps far' + (down ? ' down' : ''), 'tv-far')}
     <g id="tv-fielder" transform="${fp ? tvPlace(fp[0], fp[1], tvScale(fp[1])) : 'translate(0 0)'}" opacity="${fp && !animating ? 1 : 0}">${tvPlayer(0, 0, 1, fCol)}</g>
@@ -582,6 +608,7 @@ function tvHTML(L, animating) {
     <g id="tv-bowler" transform="translate(0 ${T && !animating ? 0 : 26})">${tvPlayer(178, 198, 1.15, fCol)}</g>
     <ellipse class="tv-shadow" id="tv-shadow" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y) : 0}" rx="${f2(r)}" ry="${f2(r * 0.45)}" opacity="${showBall && b.h > 0.5 ? 0.5 : 0}"/>
     <circle class="tv-ball" id="tv-ball" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y - b.h * 0.6) : 0}" r="${f2(r)}" opacity="${showBall ? 1 : 0}"/>
+    ${bug.top}${bug.low}
     ${banner}
   </svg></div>`;
 }
@@ -625,6 +652,16 @@ function animateTv(box, L) {
     requestAnimationFrame(frame);
   });
 }
+
+let tvResizeT = null;
+window.addEventListener('resize', () => {
+  clearTimeout(tvResizeT);
+  tvResizeT = setTimeout(() => {
+    if (viewMode() !== 'tv' || state.screen !== 'play' || state.busy) return;
+    const box = document.getElementById('delivery');
+    if (box) box.innerHTML = deliveryInner(false);
+  }, 150);
+});
 
 // ======================= hooks used by play.js / core.js =======================
 // called once per ball, before the animation: decides the dice faces or the field plan
