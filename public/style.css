@@ -1159,3 +1159,13 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 .tv-over rect { fill: rgba(8,14,18,.85); }
 .tv-tok { fill: #55675c; } .tv-tok.t4 { fill: var(--o-4); } .tv-tok.t6 { fill: var(--o-6); } .tv-tok.tW { fill: var(--o-w); } .tv-tok.tx { fill: #e8a047; }
 .tv-tok-t { font-family: var(--body); font-size: 5.6px; font-weight: 800; fill: #fff; text-anchor: middle; }
+.tv-lower rect { fill: #0b1a24; }
+.tv-lower text { font-family: var(--body); font-size: 8.2px; fill: #eef3ea; }
+.tv-low-k { fill: #9bb3a3; } .tv-low-v { font-weight: 800; fill: #fff; } .tv-low-pp { font-weight: 800; fill: #e8a047; letter-spacing: .4px; }
+.delivery .tv { max-width: 100%; }
+/* a phone held sideways: the TV picture fills the screen (tap it to bowl); turn it upright for the rest */
+@media (orientation: landscape) and (max-height: 520px) {
+  .delivery:has(.tv-view) { position: fixed; inset: 0; z-index: 60; margin: 0; border: 0; border-radius: 0; padding: 0; background: #05090b; display: grid; place-items: center; }
+  .delivery:has(.tv-view) .view-wrap { width: 100%; height: 100%; display: grid; place-items: center; }
+  .delivery .tv { width: auto; height: 100vh; height: 100dvh; max-width: 100%; border-radius: 0; }
+}
