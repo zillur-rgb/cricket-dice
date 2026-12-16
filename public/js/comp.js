@@ -164,7 +164,8 @@ function renderComp(kind) {
   });
   app.querySelectorAll('[data-simn]').forEach(b => b.onclick = () => {
     const pend = C.pendingFixtures(comp).filter(f => comp.stage === 'playoffs' ? f.stage !== 'league' : f.stage === comp.stage);
-    const ids = (b.dataset.simn === 'stage' ? pend : pend.slice(0, 8)).map(f => f.id);
+    const ord = C.orderedPending(comp).filter(f => pend.includes(f)).concat(pend.filter(f => !C.orderedPending(comp).includes(f)));
+    const ids = (b.dataset.simn === 'stage' ? ord : ord.slice(0, 8)).map(f => f.id);
     confirmBox({
       title: `Simulate ${ids.length} matches?`,
       text: `The computer will play ${ids.length} ${comp.name} matches and save the results. This can't be undone.`,
@@ -458,19 +459,34 @@ function playFixture(comp, fid) {
     showToast('Finish or resume the match in progress first (Home → Resume).', true); return;
   }
   const f = comp.fixtures.find(x => x.id === fid);
+  if (!f) return;
+  if (!orderOk(comp, f)) return;
   state.ctx = { compId: comp.id, fixtureId: f.id, recorded: false };
   state.match = C.buildMatch(state.db, comp, f);
   state.tossInfo = null; state.screen = 'toss';
   render();
 }
 
+// the strict order of play: 4. Liga, 3. Liga, half the Städtepokal matchday, 2. Liga, 1. Liga, the other half
+function orderOk(comp, f) {
+  if (C.canPlayNow(state.db, comp, f)) return true;
+  const n = C.nextClubFixture(state.db);
+  const left = ['liga', 'cup'].map(k => C.activeComp(state.db, k)).filter(Boolean)
+    .flatMap(c => C.orderedPending(c).filter(g => C.canPlayNow(state.db, c, g))).length;
+  showToast(`First the ${blockName(n.comp, n.f)}: ${left} match${left === 1 ? '' : 'es'} to play before this one (Home → Next up).`, true);
+  return false;
+}
+
 async function simFixtures(comp, ids) {
+  let stopped = false;
   for (const id of ids) {
     const f = comp.fixtures.find(x => x.id === id);
     if (!f || f.result) continue;
+    if (!C.canPlayNow(state.db, comp, f)) { if (!stopped && ids.length === 1) orderOk(comp, f); stopped = true; continue; }
     if (state.ctx && state.ctx.fixtureId === id && liveMatchInProgress()) continue;
     recordWithCheck(comp.id, f.id, C.simulateFixture(state.db, comp, f), 'sim');
   }
+  if (stopped && ids.length > 1) setTimeout(() => { const n = C.nextClubFixture(state.db); if (n) showToast(`Stopped here: next come the ${blockName(n.comp, n.f)} matches.`); }, 300);
   if (comp.status === 'complete') {
     state.compTab[comp.kind] = comp.kind === 'cup' ? 'knockout' : comp.tableOnly ? 'div1' : 'playoffs';
     if (comp.summary.playerOfSeries) setTimeout(() => showToast(`Player of the series: ${comp.summary.playerOfSeries.name}`), 2200);
