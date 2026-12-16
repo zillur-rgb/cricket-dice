@@ -2,7 +2,7 @@
    Kept on this device (localStorage), so each phone or computer can have its own. */
 'use strict';
 const SETTINGS_KEY = 'cricket-dice-settings';
-const SETTINGS = Object.assign({ view: 'needle', sound: true, theme: 'pitch', lang: 'en' },
+const SETTINGS = Object.assign({ view: 'needle', sound: true, theme: 'pitch', lang: 'en', simButtons: false, quick: false },
   (() => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {}; } catch (_) { return {}; } })());
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch (_) { /* memory only */ } }
 
@@ -141,6 +141,9 @@ function renderSettings() {
       <div class="set-grid">${VIEWS.map(v => opt('view', v.id, `${VIEW_ICON[v.id]}<b>${v.name}</b><span class="muted">${v.text}</span>`, viewMode() === v.id)).join('')}</div></div>
     <div class="panel set-card"><h2>Sound</h2><p class="muted">Clicks, dice and the crack of the bat, a chime for fours and sixes.</p>
       <div class="set-row">${opt('sound', 'on', '<b>On</b>', SETTINGS.sound)}${opt('sound', 'off', '<b>Off</b>', !SETTINGS.sound)}</div></div>
+    <div class="panel set-card"><h2>Simulation</h2><p class="muted">With the TV view on a computer, the Auto over and Sim innings buttons are hidden unless switched on here. Quick mode plays every ball without the animation.</p>
+      <div class="set-row"><span class="set-lbl">Auto over / Sim innings buttons</span>${opt('sim', 'on', '<b>On</b>', SETTINGS.simButtons)}${opt('sim', 'off', '<b>Off</b>', !SETTINGS.simButtons)}</div>
+      <div class="set-row"><span class="set-lbl">Quick mode</span>${opt('quick', 'on', '<b>On</b>', SETTINGS.quick)}${opt('quick', 'off', '<b>Off</b>', !SETTINGS.quick)}</div></div>
     <div class="panel set-card"><h2>Theme</h2>
       <div class="set-grid themes">${THEMES.map(t => opt('theme', t.id, `<span class="sw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span><b>${t.name}</b>`, SETTINGS.theme === t.id)).join('')}</div></div>
     <div class="panel set-card"><h2>Language</h2><p class="muted">Player and club names stay as they are.</p>
@@ -152,9 +155,12 @@ function renderSettings() {
     else if (g === 'sound') { SETTINGS.sound = v === 'on'; if (SETTINGS.sound) sfx(880, 0.12, 0.1, 'sine'); }
     else if (g === 'theme') { SETTINGS.theme = v; applyTheme(); }
     else if (g === 'lang') { SETTINGS.lang = v; applyLanguage(); }
+    else if (g === 'sim') SETTINGS.simButtons = v === 'on';
+    else if (g === 'quick') { SETTINGS.quick = v === 'on'; state.quick = SETTINGS.quick; }
     saveSettings();
     renderSettings();
   });
 }
 applyTheme();
 applyLanguage();
+state.quick = !!SETTINGS.quick;      // quick mode is remembered on this device

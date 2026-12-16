@@ -32,7 +32,26 @@ function decidePlans() {
 function renderPlay() {
   const m = state.match;
   decidePlans();
-  app.innerHTML = `<section class="match">
+  // TV view: the picture and the scorecard on the left, the batters, bowlers and bowling figures on the right
+  // (no scoreboard card: the picture shows it). The Auto over / Sim innings card only if switched on in Settings.
+  if (viewMode() === 'tv') {
+    app.innerHTML = `<section class="match tvl">
+    <div class="col col-main">
+      <div class="o-live">${mobileLiveHTML()}</div>
+      <div class="o-2 panel delivery" id="delivery" style="cursor:pointer">${deliveryInner(false)}</div>
+      ${autoPlans() ? '' : `<div class="o-4">${plansHTML()}</div>`}
+      <div class="o-7 panel">
+        <h2 class="card-head">Scorecard</h2>
+        ${m.innings.map((_, k) => scorecardHTML(k)).reverse().join('')}
+      </div>
+    </div>
+    <div class="col col-side">
+      ${SETTINGS.simButtons ? `<div class="o-3">${actionsHTML()}</div>` : ''}
+      <div class="o-5">${playersHTML(true)}</div>
+      <div class="o-6">${bowlingFiguresHTML(window.innerWidth > 860)}</div>
+    </div>
+  </section>`;
+  } else app.innerHTML = `<section class="match">
     <div class="col col-main">
       ${viewMode() === 'tv' ? '' : `<div class="o-1">${scoreboardHTML()}</div>`}
       <div class="o-live">${mobileLiveHTML()}</div>
@@ -72,7 +91,7 @@ function renderPlay() {
       onOk: () => autoPlay(true),
     });
   });
-  app.querySelectorAll('.js-quick').forEach(q => q.onchange = () => { state.quick = q.checked; app.querySelectorAll('.js-quick').forEach(x => { x.checked = q.checked; }); });
+  app.querySelectorAll('.js-quick').forEach(q => q.onchange = () => { state.quick = q.checked; SETTINGS.quick = q.checked; saveSettings(); app.querySelectorAll('.js-quick').forEach(x => { x.checked = q.checked; }); });
   bindPlayerLinks(app);
   const i = inn();
   if (i.bowler === null && !i.done) setButtonsDisabled(true);
@@ -319,7 +338,7 @@ function actionsHTML() {
   </div>`;
 }
 
-function playersHTML() {
+function playersHTML(tv) {
   const i = inn();
   const bt = team(i.bat);
   const bRow = idx => {
@@ -331,9 +350,18 @@ function playersHTML() {
     const cls = t === '4' ? 't4' : t === '6' ? 't6' : t === 'W' ? 'tW' : (t.startsWith('wd') || t.startsWith('nb')) ? 'tx' : '';
     return `<span class="tok ${cls}">${esc(t)}</span>`;
   }).join('');
-  return `<div class="panel players">
+  const bw = team(i.bowl);
+  const bLine = (idx, label) => {
+    const s = i.bowlers[idx] || { balls: 0, maidens: 0, runs: 0, wkts: 0 };
+    return `<div class="pl-row"><span class="pname">${pLink(bw.players[idx])} <span class="muted bw-when">${label}</span></span>
+      <span class="num">${oversFig(s.balls)}-${s.maidens || 0}-${s.runs}-${s.wkts} <span class="muted">· ${s.balls ? (s.runs * 6 / s.balls).toFixed(1) : '–'}</span></span></div>`;
+  };
+  const right = tv
+    ? `<div><h3>Bowling</h3>${i.bowler !== null ? bLine(i.bowler, 'now') : '<div class="pl-row muted">Choose a bowler</div>'}${i.lastOverBowler !== null && i.lastOverBowler !== i.bowler ? bLine(i.lastOverBowler, 'last over') : ''}</div>`
+    : `<div><h3>This over</h3><div class="this-over">${tokens || '<span class="muted" style="font-size:13px">New over</span>'}</div></div>`;
+  return `<div class="panel players${tv ? ' tv-players' : ''}">
     <div><h3>At the crease</h3>${i.done ? '' : bRow(i.striker) + (i.nonStriker !== null ? bRow(i.nonStriker) : '<div class="pl-row"><span class="lastman">Last man · bats alone, always on strike</span></div>')}</div>
-    <div><h3>This over</h3><div class="this-over">${tokens || '<span class="muted" style="font-size:13px">New over</span>'}</div></div>
+    ${right}
   </div>`;
 }
 
@@ -360,18 +388,18 @@ function bowlingRows(I, opts) {
     }
     const econ = balls ? (s.runs * 6 / balls).toFixed(1) : '–';
     return `<tr class="${isNow ? 'batting' : ''}">
-      <td>${pLink(p)} <span class="type-pill ${p.type || ''}">${p.type || 'part'}</span>${opts.live ? `<span class="how">Skill ${p.bowl}${m.secondOverPenalty && !I.superOver && s && s.balls >= 6 && !(m.tiredOnce && s.balls >= 12) && !I.done ? ` → ${Math.max(5, p.bowl - m.secondOverPenalty)} in 2nd over` : ''}</span>` : ''}</td>
+      <td>${pLink(p)} <span class="type-pill ${p.type || ''}">${p.type || 'part'}</span>${opts.live ? `<span class="how">Skill ${p.bowl}${m.secondOverPenalty && !I.superOver && s && s.balls >= 6 && !(m.tiredOnce && s.balls >= 12) && !I.done ? ` → ${Math.max(5, p.bowl - m.secondOverPenalty)}${opts.compact ? '' : ' in 2nd over'}` : ''}</span>` : ''}</td>
       <td>${s ? oversFig(s.balls) : '–'}</td><td>${s ? s.maidens : '–'}</td><td>${s ? s.runs : '–'}</td><td><b>${s ? s.wkts : '–'}</b></td>
-      <td>${econ}</td><td>${s ? s.dots : '–'}</td>${opts.live ? `<td>${s ? s.fours + '/' + s.sixes : '–'}</td><td>${status}</td>` : `<td>${s ? s.wides + s.nbs : '–'}</td>`}</tr>`;
+      <td>${econ}</td>${opts.compact ? '' : `<td>${s ? s.dots : '–'}</td>`}${opts.live ? `${opts.compact ? '' : `<td>${s ? s.fours + '/' + s.sixes : '–'}</td>`}<td>${status}</td>` : `<td>${s ? s.wides + s.nbs : '–'}</td>`}</tr>`;
   }).join('');
 }
 
-function bowlingFiguresHTML() {
+function bowlingFiguresHTML(compact) {
   const i = inn(), bw = team(i.bowl);
   return `<div class="panel">
     <div class="inn-title"><h2>${teamDot(bw)} ${esc(bw.name)} bowling</h2><span class="muted" style="font-size:13px">Max ${state.match.maxOversPerBowler} ov each</span></div>
-    <div class="table-scroll"><table class="card"><thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th><th>Dots</th><th>4s/6s</th><th></th></tr></thead>
-    <tbody>${bowlingRows(i, { live: true })}</tbody></table></div>
+    <div class="table-scroll"><table class="card"><thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th>${compact ? '' : '<th>Dots</th><th>4s/6s</th>'}<th></th></tr></thead>
+    <tbody>${bowlingRows(i, { live: true, compact: !!compact })}</tbody></table></div>
   </div>`;
 }
 
