@@ -346,6 +346,11 @@ function animateField(box, L) {
 
 // ======================= TV =======================
 const TV_BAT = [164, 72];
+const tvScale = y => 0.32 + Math.max(0, y - 40) / 160 * 0.78;      // perspective: things further away are smaller
+// the batters' ends: the striker on the right of the pitch at the far end, the non-striker on the left at the near end;
+// when they run, each keeps to their own side of the pitch
+const TV_ENDS = { str: [[169, 79], [176, 187]], ns: [[138, 186], [154, 80]] };
+const tvBatScale = y => 0.78 + (y - 79) / 107 * 0.17;
 // the stroke the batter plays, from where the ball goes: its name and the bat's angle at the end of the swing
 // (0 = bat hanging straight down, + = turned to the off side, which is the screen's left in this view)
 function tvShot(k, how, d, wide) {
@@ -362,11 +367,22 @@ function tvShot(k, how, d, wide) {
   if (a < 150) return { name: off ? 'late cut' : 'flick', pose: off ? 60 : -60 };
   return { name: off ? 'edge to third man' : 'fine glance', pose: off ? 35 : -35 };
 }
+const tvClamp = (x, y) => [Math.max(26, Math.min(294, x)), Math.max(52, Math.min(192, y))];
+// a fielder who comes into the picture: starts beside or behind where the ball goes and runs to it
+function tvFielder(T, ex, ey, t0, t1, opts = {}) {
+  const dx = ex - TV_BAT[0], dy = ey - TV_BAT[1], len = Math.hypot(dx, dy) || 1;
+  const back = opts.back != null ? opts.back : 22, side = opts.side != null ? opts.side : (ex < 160 ? -14 : 14);
+  const from = tvClamp(ex + dx / len * back + side, ey + dy / len * back * 0.6);
+  const stop = opts.stop || 0;
+  const to = tvClamp(ex - dx / len * stop, ey - dy / len * stop * 0.6);
+  T.fielder = { from, to, t0, t1 };
+}
 function tvPlan(ev) {
-  const T = { ball: [], end: 0, snd: [], stumps: null, keeper: null, bowler: 380, hit: null, label: '', tone: '', bat: 760, shot: { name: '', pose: 10 } };
+  const T = { ball: [], end: 0, snd: [], stumps: null, keeper: null, bowler: 380, hit: null, label: '', tone: '', bat: 760,
+    shot: { name: '', pose: 10 }, runs: null, fielder: null };
   const key = (t, x, y, h = 0, p = 0, e = 'lin') => T.ball.push({ t, x, y, h, p, e });
   const snd = (t, f, len, vol, type) => T.snd.push([t, f, len, vol, type || 'triangle']);
-  const k = viewKey(ev), REL = 380, PITCH = 610, BAT = 760;
+  const k = viewKey(ev), REL = 380, PITCH = 610, BAT = 760, RUN = 560, RUN0 = BAT + 180;
   const wide = ev.type === 'wide';
   const sx = wide ? vrnd(176, 182) : vrnd(158, 166);
   key(0, 172, 186, 0); key(REL, 170, 150, 0);
@@ -377,6 +393,8 @@ function tvPlan(ev) {
   }
   const bat = [...TV_BAT], crack = t => { snd(t, 1250, 0.04, 0.12, 'square'); snd(t, 620, 0.08, 0.08); };
   const noball = ev.type === 'noball' ? 'NO-BALL · ' : '';
+  // the ball thrown back from where it was picked up to the far end's keeper
+  const throwBack = (ex, ey, tPick) => { const d = Math.hypot(ex - 160, ey - 64), td = 220 + d * 2.2; key(tPick, ex, ey, 1); key(tPick + td, 160, 64, 5, d * 0.25); snd(tPick + td, 420, 0.05, 0.08, 'square'); return tPick + td; };
   if (k === 'W') {
     const how = ev.how || 'bowled';
     T.tone = 'W';
@@ -398,13 +416,25 @@ function tvPlan(ev) {
     }
     const d = ev.dir != null ? ev.dir : vrnd(-90, 90), a = d * Math.PI / 180;
     T.shot = tvShot('1', how, d);
-    const far = how === 'run out' ? 45 : 70;
-    const ex = bat[0] - Math.sin(a) * far * 1.5, ey = Math.max(46, bat[1] + Math.cos(a) * far * 1.05);
     crack(BAT); T.hit = BAT;
-    key(BAT, bat[0], bat[1], 3); key(BAT + 700, ex, ey, how === 'run out' ? 0 : 6, how === 'run out' ? 4 : 46, how === 'run out' ? 'out3' : 'lin');
-    if (how === 'run out') { T.stumps = BAT + 1050; snd(BAT + 1050, 200, 0.2, 0.12, 'sawtooth'); }
-    else snd(BAT + 700, 520, 0.06, 0.12, 'square');
-    T.label = how === 'run out' ? 'OUT · RUN OUT' : 'OUT · CAUGHT'; T.end = BAT + (how === 'run out' ? 1450 : 1150); return T;
+    if (how === 'run out') {
+      // one run is made, the second is short: the fielder throws down the stumps at the far end
+      const [ex, ey] = tvClamp(bat[0] - Math.sin(a) * 45 * 1.5, Math.max(52, bat[1] + Math.cos(a) * 45 * 1.05));
+      key(BAT, bat[0], bat[1], 3); key(BAT + 560, ex, ey, 0, 4, 'out3');
+      tvFielder(T, ex, ey, BAT + 80, BAT + 600);
+      T.runs = { n: 2, t0: RUN0, d: RUN, short: 0.7 };
+      const hitAt = RUN0 + RUN + RUN * 0.7;
+      const d2 = Math.hypot(ex - 160, ey - 70);
+      key(Math.max(BAT + 640, hitAt - 220 - d2 * 2.2), ex, ey, 1); key(hitAt, 160, 70, 2, d2 * 0.2);
+      T.stumps = hitAt; snd(hitAt, 200, 0.2, 0.12, 'sawtooth');
+      T.label = 'OUT · RUN OUT'; T.end = hitAt + 450; return T;
+    }
+    // caught: the ball goes up and a fielder runs in and takes it
+    const [ex, ey] = tvClamp(bat[0] - Math.sin(a) * 70 * 1.5, Math.max(52, bat[1] + Math.cos(a) * 70 * 1.05));
+    key(BAT, bat[0], bat[1], 3); key(BAT + 760, ex, ey, 6, 46, 'lin');
+    tvFielder(T, ex, ey, BAT + 120, BAT + 740, { back: 0, side: ex < 160 ? -26 : 26 });
+    snd(BAT + 760, 520, 0.06, 0.12, 'square');
+    T.label = 'OUT · CAUGHT'; T.end = BAT + 1200; return T;
   }
   const n = k === null ? 0 : +k;
   const d = ev.dir != null ? ev.dir : vrnd(-80, 80), a = d * Math.PI / 180;
@@ -420,13 +450,52 @@ function tvPlan(ev) {
   crack(BAT); T.hit = BAT;
   key(BAT, bat[0], bat[1], 3);
   const dur = n === 6 ? 1100 : n === 4 ? 700 + far * 2 : 420 + far * 5;
-  key(BAT + dur, ex, ey, 0, n === 6 ? 110 : n === 0 ? 1 : 3, n === 6 ? 'lin' : 'out3');
-  if (n === 4) snd(BAT + dur * 0.9, 820, 0.12, 0.1, 'sine');
-  if (n === 6) snd(BAT + dur, 220, 0.1, 0.1, 'square');
   T.label = noball + (n === 6 ? 'SIX' : n === 4 ? 'FOUR' : n === 0 ? 'DOT BALL' : n + (n === 1 ? ' RUN' : ' RUNS'));
-  T.tone = String(n); T.end = BAT + dur + 300;
+  T.tone = String(n);
+  if (n >= 1 && n <= 3) {
+    // the batters run, a fielder picks the ball up and throws it back to the keeper
+    [ex, ey] = tvClamp(ex, ey);
+    key(BAT + dur, ex, ey, 0, 3, 'out3');
+    T.runs = { n, t0: RUN0, d: RUN };
+    const runsEnd = RUN0 + n * RUN;
+    const pick = Math.max(BAT + dur + 90, runsEnd - 260);
+    tvFielder(T, ex, ey, BAT + 100, pick - 30);
+    const back = throwBack(ex, ey, pick);
+    T.end = Math.max(back, runsEnd) + 320;
+    return T;
+  }
+  key(BAT + dur, ex, ey, 0, n === 6 ? 110 : n === 0 ? 1 : 3, n === 6 ? 'lin' : 'out3');
+  if (n === 4) {
+    snd(BAT + dur * 0.9, 820, 0.12, 0.1, 'sine');
+    // a fielder chases it to the rope but can't get there
+    const [cx, cy] = tvClamp(ex, ey);
+    tvFielder(T, cx, cy, BAT + 100, BAT + dur, { back: -34, side: ex < 160 ? 18 : -18, stop: 14 });
+  }
+  if (n === 6) {
+    snd(BAT + dur, 220, 0.1, 0.1, 'square');
+    const [cx, cy] = tvClamp(ex, ey);
+    tvFielder(T, cx, cy, BAT + 100, BAT + dur, { back: -10, side: ex < 160 ? 16 : -16, stop: 6 });
+  }
+  T.end = BAT + dur + 300;
   return T;
 }
+// where a batter is at time t: 'str' starts at the far end, 'ns' at the near end; they swap ends on each run
+function tvRunPos(T, who, t) {
+  const E = TV_ENDS[who], R = T && T.runs;
+  if (!R || t <= R.t0) return E[0];
+  let j = Math.floor((t - R.t0) / R.d), u = (t - R.t0 - j * R.d) / R.d;
+  if (j >= R.n) { j = R.n - 1; u = 1; }
+  if (R.short && j === R.n - 1) u = Math.min(u, R.short);
+  const a = E[j % 2], b = E[(j + 1) % 2], e = VEASE.io(u);
+  return [vlerp(a[0], b[0], e), vlerp(a[1], b[1], e)];
+}
+function tvFielderPos(T, t) {
+  const F = T && T.fielder; if (!F) return null;
+  const u = Math.max(0, Math.min(1, (t - F.t0) / ((F.t1 - F.t0) || 1))), e = VEASE.out(u);
+  return [vlerp(F.from[0], F.to[0], e), vlerp(F.from[1], F.to[1], e)];
+}
+// a figure placed with its feet at (x, y), its size set by how far away it is
+const tvPlace = (x, y, s) => `translate(${f2(x)} ${f2(y)}) scale(${f2(s)})`;
 let TV_GROUND = null;
 function tvGround() {
   if (TV_GROUND) return TV_GROUND;
@@ -448,6 +517,7 @@ function tvGround() {
   return TV_GROUND;
 }
 const tvStumps = (cx, base, h, w, cls, id) => `<g class="${cls}" id="${id}">${[-1, 0, 1].map(i => `<rect x="${f2(cx + i * w - w * 0.22)}" y="${f2(base - h)}" width="${f2(w * 0.44)}" height="${f2(h)}" rx="${f2(w * 0.2)}"/>`).join('')}<rect class="tv-bails" x="${f2(cx - w * 1.2)}" y="${f2(base - h - w * 0.35)}" width="${f2(w * 2.4)}" height="${f2(w * 0.35)}"/></g>`;
+// a player seen from behind or in front: legs, shirt in the team colour, head or helmet
 function tvPlayer(x, y, s, col, opts = {}) {
   const w = 7 * s, h = 22 * s;
   const head = opts.helmet ? `<circle cx="${f2(x)}" cy="${f2(y - h - 2.6 * s)}" r="${f2(3 * s)}" fill="#1d2b4a"/><rect x="${f2(x - 2.6 * s)}" y="${f2(y - h - 2 * s)}" width="${f2(5.2 * s)}" height="${f2(1.3 * s)}" fill="#c9ced6"/>`
@@ -459,7 +529,10 @@ function tvPlayer(x, y, s, col, opts = {}) {
     <rect x="${f2(x - w * 0.42)}" y="${f2(y - h * 0.45)}" width="${f2(w * 0.36)}" height="${f2(h * 0.45)}" fill="#ecebe4"/><rect x="${f2(x + w * 0.06)}" y="${f2(y - h * 0.45)}" width="${f2(w * 0.36)}" height="${f2(h * 0.45)}" fill="#ecebe4"/>
     <rect x="${f2(x - w / 2)}" y="${f2(y - h)}" width="${f2(w)}" height="${f2(h * 0.58)}" rx="${f2(2 * s)}" fill="${col}"/>${head}${bat}${gloves}</g>`;
 }
-// the score strip across the top, like on TV: batting side, score, overs (and what is needed), striker, bowler
+// the balls of this over as coloured dots
+const tvTok = t => { const c = t === '4' ? 't4' : t === '6' ? 't6' : t === 'W' ? 'tW' : /^(wd|nb)/i.test(t) ? 'tx' : ''; return c; };
+// the score strip across the top, like on TV: batting side, score, overs (and what is needed), striker, bowler;
+// under it on the right, this over ball by ball
 function tvBug() {
   const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
   if (!I || !M.teams || !M.teams[I.bat].players) return '';
@@ -470,14 +543,20 @@ function tvBug() {
   const bi = I.bowler != null ? I.bowler : I.lastOverBowler, bs = bi != null ? (I.bowlers[bi] || { wkts: 0, runs: 0 }) : null, bp = bi != null ? bw.players[bi] : null;
   const ov = `${Math.floor(I.balls / 6)}.${I.balls % 6}`;
   const need = I.target ? ` · ${Math.max(0, I.target - I.runs)} off ${Math.max(0, M.overs * 6 - I.balls)}` : '';
+  const toks = (I.overLog && I.overLog.length ? I.overLog[I.overLog.length - 1] : []) || [];
+  const w = 14 + toks.length * 11;
+  const over = toks.length ? `<g class="tv-over"><rect x="${f2(304 - w)}" y="17" width="${f2(w)}" height="13" rx="3"/>${toks.map((t, i) => {
+    const cx = 304 - w + 9 + i * 11 + 2;
+    return `<circle cx="${f2(cx)}" cy="23.5" r="4.6" class="tv-tok ${tvTok(String(t))}"/><text x="${f2(cx)}" y="25.6" class="tv-tok-t">${esc(/^nb/.test(String(t)) ? 'nb' : String(t))}</text>`;
+  }).join('')}</g>` : '';
   // across the picture as shown (x 16 to 304)
   return `<g class="tv-bug"><rect x="16" y="0" width="288" height="16"/><rect x="16" y="0" width="34" height="16" fill="${bt.color}"/>
     <text x="33" y="11.3" class="tv-bug-team">${esc(bt.short || '')}</text>
     <text x="54" y="11.3" class="tv-bug-score">${I.runs}/${I.wkts}</text><text x="78" y="11.3" class="tv-bug-dim">${ov}${need}</text>
     ${sp && st ? `<text x="158" y="11.3" class="tv-bug-name">${last(sp)} <tspan class="tv-bug-score">${st.runs}*</tspan><tspan class="tv-bug-dim"> (${st.balls})</tspan></text>` : ''}
-    ${bp && bs ? `<text x="301" y="11.3" class="tv-bug-name" text-anchor="end">${last(bp)} <tspan class="tv-bug-score">${bs.wkts}-${bs.runs}</tspan></text>` : ''}</g>`;
+    ${bp && bs ? `<text x="301" y="11.3" class="tv-bug-name" text-anchor="end">${last(bp)} <tspan class="tv-bug-score">${bs.wkts}-${bs.runs}</tspan></text>` : ''}</g>${over}`;
 }
-const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x="80" y="98" width="160" height="${T.shot.name ? 34 : 24}" rx="4"/><text x="160" y="115">${esc(T.label)}</text>${T.shot.name ? `<text x="160" y="127" class="tv-shot">${esc(T.shot.name)}</text>` : ''}</g>`;
+const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x="80" y="140" width="160" height="${T.shot.name ? 34 : 24}" rx="4"/><text x="160" y="157">${esc(T.label)}</text>${T.shot.name ? `<text x="160" y="169" class="tv-shot">${esc(T.shot.name)}</text>` : ''}</g>`;
 function tvHTML(L, animating) {
   const T = L && L.tv;
   const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
@@ -490,14 +569,16 @@ function tvHTML(L, animating) {
   const r = b ? (1.4 + (b.y - 40) / 160 * 2.4) * (1 + b.h * 0.004) : 2;
   const banner = T && !animating && T.label ? tvBanner(T) : `<g class="tv-banner" id="tv-banner" opacity="0"></g>`;
   const shake = state.fresh && T && T.tone === 'W' ? ' shake' : '';
+  const sp = tvRunPos(T, 'str', t), np = tvRunPos(T, 'ns', t), fp = T ? tvFielderPos(T, t) : null;
   return `<div class="view-wrap tv-view${shake}" title="${animating ? 'Tap to skip' : 'Tap to bowl'}"><svg class="tv" viewBox="16 0 288 200" aria-label="The match on TV, from behind the bowler">
     ${tvGround()}
-    ${tvBug()}
+    ${animating && L && L.bugBefore != null ? L.bugBefore : tvBug()}
     <g id="tv-keeper" transform="translate(${f2(kx - 160)} 0)">${tvPlayer(160, 62, 0.62, fCol, { gloves: true, helmet: true })}</g>
     ${tvStumps(160, 74, 13, 3.4, 'tv-stumps far' + (down ? ' down' : ''), 'tv-far')}
-    ${tvPlayer(169, 79, 0.78, bCol, { helmet: true, bat: true, batId: 'tv-batter', swing: T && !animating ? T.shot.pose : 14 })}
-    ${tvPlayer(138, 186, 0.95, bCol, { helmet: true, bat: true, swing: 30 })}
+    <g id="tv-fielder" transform="${fp ? tvPlace(fp[0], fp[1], tvScale(fp[1])) : 'translate(0 0)'}" opacity="${fp && !animating ? 1 : 0}">${tvPlayer(0, 0, 1, fCol)}</g>
+    <g id="tv-str" transform="${tvPlace(sp[0], sp[1], tvBatScale(sp[1]))}">${tvPlayer(0, 0, 1, bCol, { helmet: true, bat: true, batId: 'tv-batter', swing: T && !animating ? T.shot.pose : 14 })}</g>
     ${tvStumps(160, 190, 18, 5, 'tv-stumps near', 'tv-near')}
+    <g id="tv-ns" transform="${tvPlace(np[0], np[1], tvBatScale(np[1]))}">${tvPlayer(0, 0, 1, bCol, { helmet: true, bat: true, swing: 30 })}</g>
     <g id="tv-bowler" transform="translate(0 ${T && !animating ? 0 : 26})">${tvPlayer(178, 198, 1.15, fCol)}</g>
     <ellipse class="tv-shadow" id="tv-shadow" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y) : 0}" rx="${f2(r)}" ry="${f2(r * 0.45)}" opacity="${showBall && b.h > 0.5 ? 0.5 : 0}"/>
     <circle class="tv-ball" id="tv-ball" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y - b.h * 0.6) : 0}" r="${f2(r)}" opacity="${showBall ? 1 : 0}"/>
@@ -509,6 +590,7 @@ function animateTv(box, L) {
   if (!T || reducedMotion()) return new Promise(r => setTimeout(r, 200));
   const q = id => box.querySelector('#tv-' + id);
   const ball = q('ball'), sh = q('shadow'), bowler = q('bowler'), keeper = q('keeper'), far = q('far'), ban = q('banner'), bat = q('batter');
+  const str = q('str'), ns = q('ns'), fld = q('fielder');
   const wrap = box.querySelector('.view-wrap');
   if (wrap) wrap.onclick = () => { state.skipAnim = true; };
   const fired = new Set(), t0 = performance.now();
@@ -527,6 +609,10 @@ function animateTv(box, L) {
       // the batter's stroke: from the stance into the shot around the moment the ball arrives
       if (bat) { const u = Math.max(0, Math.min(1, (t - (T.bat - 110)) / 230)), e = VEASE.out(u), ang = 14 + (T.shot.pose - 14) * e;
         bat.setAttribute('transform', `rotate(${f2(ang)} ${bat.dataset.px} ${bat.dataset.py})`); }
+      // running between the wickets
+      if (T.runs) for (const [el, who] of [[str, 'str'], [ns, 'ns']]) { const p = tvRunPos(T, who, t); el.setAttribute('transform', tvPlace(p[0], p[1], tvBatScale(p[1]))); }
+      // the fielder coming into the picture
+      if (T.fielder) { const p = tvFielderPos(T, t); fld.setAttribute('opacity', t >= T.fielder.t0 ? 1 : 0); fld.setAttribute('transform', tvPlace(p[0], p[1], tvScale(p[1]))); }
       if (T.keeper && t >= T.keeper.t) keeper.setAttribute('transform', `translate(${f2((T.keeper.x - 160) * Math.min(1, (t - T.keeper.t) / 160))} 0)`);
       if (T.stumps != null && t >= T.stumps && !fired.has('st')) { fired.add('st'); far.classList.add('down'); }
       T.snd.forEach((s, i) => { if (t >= s[0] && !fired.has(i)) { fired.add(i); if (!state.skipAnim) sfx(s[1], s[2], s[3], s[4]); } });

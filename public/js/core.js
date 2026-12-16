@@ -260,9 +260,11 @@ function playBall() {
   const batMode = state.bat, bowlPlan = state.bowl;
   state.overSum = null;
   const I0 = inn();
+  // the TV view's score strip as it was before this ball: it changes only once the ball has been played out
+  const bugBefore = viewMode() === 'tv' ? tvBug() : null;
   const ev = E.bowlBall(m, batMode, bowlPlan);
   const ach = ballBanners(ev, I0);
-  state.last = { ev, pos: needlePos(ev), batMode, bowlPlan };
+  state.last = { ev, pos: needlePos(ev), batMode, bowlPlan, bugBefore };
   if (ev.endOfOver && !inn().done) makeOverSummary(ev);
   state.preview = false;
   if (viewMode() !== 'needle') prepareView(state.last);
