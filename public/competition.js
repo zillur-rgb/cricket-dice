@@ -2338,12 +2338,17 @@
   }
 
   function pendingFixtures(comp) { return comp.fixtures.filter(f => !f.result); }
-  // Order of play when the Städteliga has 4 Ligas: every round goes 4. Liga, 3. Liga, Städtepokal, 2. Liga, 1. Liga.
+  // Order of play when the Städteliga has 4 Ligas: every round goes 4. Liga, 3. Liga, first half of the Städtepokal matchday,
+  // 2. Liga, 1. Liga, second half of the Städtepokal matchday. The order is strict (canPlayNow).
   // A Städtepokal matchday counts as a round (knockouts are rounds 4-7); the Liga play-offs are round 6
   // (3./4. Liga play-off first, then 2./3., then the 1./2. Liga one in the 2. Liga's place).
   const CUP_ROUND = { R16: 4, QF: 5, SF: 6, F: 7 };
   function playSlot(comp, f) {
-    if (comp.kind === 'cup') return [f.stage === 'group' ? f.round : (CUP_ROUND[f.stage] || 8), 2];
+    if (comp.kind === 'cup') {
+      const key = g => g.stage === 'group' ? 'g' + g.round : g.stage;
+      const same = comp.fixtures.filter(g => key(g) === key(f));
+      return [f.stage === 'group' ? f.round : (CUP_ROUND[f.stage] || 8), same.indexOf(f) < Math.ceil(same.length / 2) ? 2 : 5];
+    }
     if (f.stage === 'PO') return [6, ({ 3: 0, 2: 1, 1: 3 })[f.po] ?? 4];
     return [f.round || 0, ({ 4: 0, 3: 1, 2: 3, 1: 4 })[f.div] ?? 4];
   }
@@ -2367,6 +2372,15 @@
     return best;
   }
 
+  // may this match be played (or simulated) now? Only the matches of the block that is next in the order of play.
+  function canPlayNow(db, comp, f) {
+    const n = nextClubFixture(db);
+    if (!n || f.result) return true;
+    if (n.comp.id !== comp.id) return false;
+    const a = playSlot(comp, f);
+    return a[0] === n.s[0] && a[1] === n.s[1];
+  }
+
   function fmtStats(s) {
     const avg = s.inn - s.no > 0 ? s.runs / (s.inn - s.no) : null;
     return {
@@ -2388,7 +2402,7 @@
     restartSeason5: () => null, regroupLiga5: () => null,     // retired one-time fixes (kept so an older page still loads)
     V5, v5Comp, leagueTable, divTable, divisionsFor, divMoves, upgradeLeaguePlayoffs, cancelSeason, groupTable, round2Table, recordMatch, computeStats, competitionStats, migrate, refreshEmptyOldSeason, squadsFor, RETIRED_CITIES, planTransfers, applyTransfers, draftRatings, renamePlayer, applyRenames, applySeasonRatings, expandTo24, big24, v4Comp, V4, V4_CLUBS, V4_SEASON, seasonRatingChanges, lastRatingChange,
     teamsOf, clubEra, leagueKind, ligaClubs, ligaDivisions, ligaMoves, ligaChangeover, expanded, newCup, thirdPlaced, cupRanking, clubRanking, clubOrder, startClubSeason, clubSeasonComps, combinedRace, seasonDone, LIGA_CLUBS,
-    buildMatch, simulateFixture, pendingFixtures, orderedPending, nextClubFixture, playSlot, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
+    buildMatch, simulateFixture, pendingFixtures, orderedPending, nextClubFixture, playSlot, canPlayNow, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
     ligaFinal, allTimeRecords, brokenRecords, trophyCabinet, seasonStory, RECORD_ORDER, seasonCeremony, playerAwards,
     DERBIES, derbyOf, headToHead, roundsOf, teamOfRound, totrCounts, matchReport, playerHeadToHead,
