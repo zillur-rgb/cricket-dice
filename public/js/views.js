@@ -576,7 +576,8 @@ const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x=
 // a phone held sideways shows more of the ground on each side
 const tvWide = () => !!(window.matchMedia && matchMedia('(orientation: landscape) and (max-height: 520px)').matches);
 const tvSpan = () => {
-  if (!tvWide()) return [16, 304];
+  // on a computer the picture spans the whole width, so it gets a wide TV shape
+  if (!tvWide()) return window.matchMedia && matchMedia('(min-width: 861px)').matches ? [-80, 400] : [16, 304];
   const de = document.documentElement, w = Math.max(288, Math.min(540, 216 * (de.clientWidth || window.innerWidth) / Math.max(1, window.innerHeight)));
   return [Math.round(160 - w / 2), Math.round(160 + w / 2)];
 };

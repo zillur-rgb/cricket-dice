@@ -36,10 +36,12 @@ function renderPlay() {
   // (no scoreboard card: the picture shows it). The Auto over / Sim innings card only if switched on in Settings.
   if (viewMode() === 'tv') {
     app.innerHTML = `<section class="match tvl">
-    <div class="col col-main">
-      <div class="o-live">${mobileLiveHTML()}</div>
+    <div class="col col-top">
       <div class="o-2 panel delivery" id="delivery" style="cursor:pointer">${deliveryInner(false)}</div>
       ${autoPlans() ? '' : `<div class="o-4">${plansHTML()}</div>`}
+    </div>
+    <div class="col col-main">
+      <div class="o-live">${mobileLiveHTML()}</div>
       <div class="o-7 panel">
         <h2 class="card-head">Scorecard</h2>
         ${m.innings.map((_, k) => scorecardHTML(k)).reverse().join('')}
