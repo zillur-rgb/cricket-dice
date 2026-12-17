@@ -576,13 +576,22 @@ const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x=
 // a phone held sideways shows more of the ground on each side
 const tvWide = () => !!(window.matchMedia && matchMedia('(orientation: landscape) and (max-height: 520px)').matches);
 const tvSpan = () => {
-  // on a computer the picture spans the whole width, so it gets a wide TV shape
-  if (!tvWide()) return window.matchMedia && matchMedia('(min-width: 861px)').matches ? [-32, 352] : [16, 304];   // 16:9
+  // a computer gets the 16:9 TV shape; an upright phone a closer camera, so the picture is taller
+  if (!tvWide()) {
+    if (!window.matchMedia) return [16, 304];
+    return matchMedia('(min-width: 861px)').matches ? [-32, 352] : matchMedia('(max-width: 560px)').matches ? [64, 256] : [16, 304];
+  }
   const de = document.documentElement, w = Math.max(288, Math.min(540, 216 * (de.clientWidth || window.innerWidth) / Math.max(1, window.innerHeight)));
   return [Math.round(160 - w / 2), Math.round(160 + w / 2)];
 };
 // the score strip and the lower third as they are now (kept from before a ball until it has been played out)
-const tvBugsNow = () => { const [x0, x1] = tvSpan(); return { top: tvBug(x0, x1), low: tvLower(x0, x1) }; };
+const tvBugsNow = () => {
+  const [x0, x1] = tvSpan();
+  if (x1 - x0 >= 288) return { top: tvBug(x0, x1), low: tvLower(x0, x1) };
+  // closer camera on an upright phone: the strips keep their size on screen (drawn 288 wide, then scaled to fit)
+  const k = (x1 - x0) / 288, fit = g => `<g transform="translate(${x0} 0) scale(${k.toFixed(4)}) translate(-16 0)">${g}</g>`;
+  return { top: fit(tvBug(16, 304)), low: fit(tvLower(16, 304)) };
+};
 function tvHTML(L, animating) {
   const T = L && L.tv;
   const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
