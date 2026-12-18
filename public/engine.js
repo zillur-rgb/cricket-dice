@@ -149,6 +149,8 @@
       tiredOnce: !!cfg.tiredOnce,                         // the penalty counts for a bowler's 2nd over only (not the 3rd)
       // a fixed bowling order: for each side, who bowls over 1, 2, 3 … (the bowler is never chosen)
       bowlOrder: cfg.bowlOrder || null,
+      bowlOrderLow: cfg.bowlOrderLow || null,   // the order when defending and the asking rate before the 4th over is under lowRate
+      lowRate: cfg.lowRate || null,
       // part-time bowlers: { main: [[idx, idx], [idx, idx]], over, by } = anyone but a side's main bowlers bowls at -by above a rating of over
       bowlCut: cfg.bowlCut || null,
       pitch: cfg.pitch || 'balanced',
@@ -296,8 +298,14 @@
   // a Super Over goes to the first bowler of the order
   function plannedBowler(match) {
     const inn = cur(match);
-    const ord = match.bowlOrder && inn ? match.bowlOrder[inn.bowl] : null;
+    let ord = match.bowlOrder && inn ? match.bowlOrder[inn.bowl] : null;
     if (!ord || !ord.length) return null;
+    // defending a target: before the 4th over the asking rate picks the order for the rest of the innings (decided once)
+    const low = match.bowlOrderLow && match.bowlOrderLow[inn.bowl];
+    if (low && inn.target && !inn.superOver && Math.floor(inn.balls / 6) >= 3) {
+      if (inn.lowOrder == null) { const left = ovs(match, inn) * 6 - inn.balls; inn.lowOrder = left > 0 && (inn.target - inn.runs) * 6 / left < (match.lowRate || 8); }
+      if (inn.lowOrder) ord = low;
+    }
     return inn.superOver ? ord[0] : ord[Math.floor(inn.balls / 6) % ord.length];
   }
 

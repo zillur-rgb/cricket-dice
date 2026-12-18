@@ -111,10 +111,11 @@
   // A bowler's 2nd over is 35 rating points weaker, the 3rd is fresh again. The Städtepokal scores more than the
   // Städteliga (an innings about 65 against 55); a Städtepokal batter retires not out after 14 balls.
   // From the re-drafted club season 5: 7 overs and everyone bowls. The two best bowlers among the three non-openers
-  // bowl 2 overs each, the other three (incl. both openers) 1 each, in the order best, 5th, 2nd, 4th, 3rd, 2nd, best. A main bowler's 2nd
+  // bowl 2 overs each, the other three (incl. both openers) 1 each, in the order main 1, 5th, main 2, 4th, 3rd, main 1, main 2.
+  // Bowling second with an asking rate under 8 before the 4th over: main 1, 5th, main 2, main 1, main 2, 3rd, 4th. A main bowler's 2nd
   // over costs 15 bowling; the other three bowl at -15 when their bowling rating is above 50 (50 or less: as it is).
   const V5 = {
-    overs: 7, maxOversPerBowler: 2, secondOverPenalty: 15, tiredOnce: true, pattern: [0, 4, 1, 3, 2, 1, 0],
+    overs: 7, maxOversPerBowler: 2, secondOverPenalty: 15, tiredOnce: true, pattern: [0, 4, 1, 3, 2, 0, 1], patternLow: [0, 4, 1, 0, 1, 2, 3], lowRate: 8,
     partTime: { over: 50, cut: 15 },
     // tuned by simulation to the same rate per over as the 6-over seasons: Städtepokal innings about 76,
     // Städteliga about 64, both about 1.5 wickets an innings
@@ -123,10 +124,10 @@
   };
   const v5Comp = c => !!(c && c.rules === 'v5');
   // the fixed bowling order of one side: the bowlers ranked by bowling rating (best first) laid on the pattern
-  function v5BowlOrder(team) {
+  function v5BowlOrder(team, pattern = V5.pattern) {
     const ranked = v5Ranked(team);
     if (!ranked.length) return null;
-    return V5.pattern.map(k => ranked[Math.min(k, ranked.length - 1)]);
+    return pattern.map(k => ranked[Math.min(k, ranked.length - 1)]);
   }
   // the 5 bowlers in pattern order: the two main bowlers (2 overs each) are the best two of the three non-openers;
   // then the other three by bowling rating (the third non-opener and both openers, 1 over each)
@@ -2303,7 +2304,7 @@
         overs: comp.overs, maxOversPerBowler: comp.maxOversPerBowler, maxBallsPerBatter: comp.maxBallsPerBatter || null, pitch: f.pitch,
         lastManStands: true, secondOverPenalty: comp.secondOverPenalty, tiredOnce: true,
         wicketFactor: comp.wicketFactor || null, scoring: comp.scoring || null,
-        bowlOrder: teams.map(v5BowlOrder), teams,
+        bowlOrder: teams.map(t => v5BowlOrder(t)), bowlOrderLow: teams.map(t => v5BowlOrder(t, V5.patternLow)), lowRate: V5.lowRate, teams,
         // the two main bowlers of each side; everyone else bowls at -15 above a bowling rating of 50
         bowlCut: { main: teams.map(t => v5Ranked(t).slice(0, 2)), over: V5.partTime.over, by: V5.partTime.cut },
       });
