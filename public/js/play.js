@@ -35,13 +35,13 @@ function renderPlay() {
   // TV view: the picture and the scorecard on the left, the batters, bowlers and bowling figures on the right
   // (no scoreboard card: the picture shows it). The Auto over / Sim innings card only if switched on in Settings.
   if (viewMode() === 'tv') {
-    app.innerHTML = `<section class="match tvl">
+    app.innerHTML = `${tvBarHTML()}<section class="match tvl">
     <div class="col col-top">
       <div class="o-2 panel delivery" id="delivery" style="cursor:pointer">${deliveryInner(false)}</div>
       ${autoPlans() ? '' : `<div class="o-4">${plansHTML()}</div>`}
     </div>
     <div class="col col-main">
-      <div class="o-live">${mobileLiveHTML()}</div>
+      <div class="o-live">${mobileLiveHTML(true)}</div>
       <div class="o-7 panel">
         <h2 class="card-head">Scorecard</h2>
         ${m.innings.map((_, k) => scorecardHTML(k)).reverse().join('')}
@@ -93,6 +93,7 @@ function renderPlay() {
       onOk: () => autoPlay(true),
     });
   });
+  bindTvBar();
   app.querySelectorAll('.js-quick').forEach(q => q.onchange = () => { state.quick = q.checked; SETTINGS.quick = q.checked; saveSettings(); app.querySelectorAll('.js-quick').forEach(x => { x.checked = q.checked; }); });
   bindPlayerLinks(app);
   const i = inn();
@@ -117,7 +118,37 @@ function pLink(p, extra) {
 
 // Phone layout: Auto over / Sim innings on the left, batters and current bowler on the right
 // (a ball is bowled by tapping its picture above)
-function mobileLiveHTML() {
+// TV view on a phone: the header and the tabs give way to a slim bar; ☰ opens the menu from the left
+function tvBarHTML() {
+  const comp = state.ctx && state.db ? state.db.competitions.find(c => c.id === state.ctx.compId) : null;
+  const f = comp ? comp.fixtures.find(x => x.id === state.ctx.fixtureId) : null;
+  const m = state.match;
+  const pill = comp && f && typeof compPill === 'function' ? compPill(comp, f) : '';
+  const tm = k => esc(m.teams[k].name);
+  const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="${d}"/></svg>`;
+  const items = [...document.querySelectorAll('.mainnav [data-nav]')].map(b => `<button class="${b.classList.contains('active') ? 'on' : ''}" data-drawer-nav="${b.dataset.nav}">${esc(b.textContent)}</button>`).join('');
+  const prof = document.getElementById('btn-profile');
+  return `<div class="tvbar"><button class="tvbar-btn" id="tvbar-open" aria-label="Menu">${icon('M4 7h16M4 12h16M4 17h16')}</button>
+    <div class="tvbar-title">${pill}<b>${tm(0)}</b> vs <b>${tm(1)}</b></div></div>
+  <div class="tvdrawer-scrim" id="tvdrawer-scrim" hidden></div>
+  <nav class="tvdrawer" id="tvdrawer" hidden>
+    <div class="tvdrawer-head"><span>Cricket Dice</span><button class="tvbar-btn" id="tvdrawer-close" aria-label="Close menu">${icon('M6 6l12 12M18 6L6 18')}</button></div>
+    ${items}<div class="tvdrawer-sep"></div><button data-drawer-click="btn-rules">How it works</button>
+    ${prof && !prof.hidden ? `<button data-drawer-click="btn-profile">${esc(prof.textContent)}</button>` : ''}
+  </nav>`;
+}
+function bindTvBar() {
+  const d = document.getElementById('tvdrawer'), sc = document.getElementById('tvdrawer-scrim'), op = document.getElementById('tvbar-open');
+  if (!d || !op) return;
+  const show = on => { d.hidden = !on; sc.hidden = !on; };
+  op.onclick = () => show(true);
+  sc.onclick = () => show(false);
+  document.getElementById('tvdrawer-close').onclick = () => show(false);
+  d.querySelectorAll('[data-drawer-nav]').forEach(b => b.onclick = () => { show(false); const t = document.querySelector(`.mainnav [data-nav="${b.dataset.drawerNav}"]`); if (t) t.click(); });
+  d.querySelectorAll('[data-drawer-click]').forEach(b => b.onclick = () => { show(false); const t = document.getElementById(b.dataset.drawerClick); if (t) t.click(); });
+}
+
+function mobileLiveHTML(tv = viewMode() === 'tv') {
   const m = state.match, i = inn();
   const bt = team(i.bat), bw = team(i.bowl);
   const bat = idx => {
@@ -135,6 +166,28 @@ function mobileLiveHTML() {
     const cls = t === '4' ? 't4' : t === '6' ? 't6' : t === 'W' ? 'tW' : (t.startsWith('wd') || t.startsWith('nb')) ? 'tx' : '';
     return `<span class="tok sm ${cls}">${esc(t)}</span>`;
   }).join('');
+  if (tv) {
+    // TV view on a phone: two cards under the picture, the batters and the bowler
+    let bcard = '<div class="ml-row muted">Choose a bowler</div>';
+    if (bIdx !== null) {
+      const s = i.bowlers[bIdx] || { balls: 0, maidens: 0, runs: 0, wkts: 0 };
+      const over = Math.floor(i.balls / 6), ordN = m.bowlOrder && m.bowlOrder[i.bowl], ordL = m.bowlOrderLow && m.bowlOrderLow[i.bowl];
+      const ord = i.lowOrder && ordL ? ordL : ordN;
+      const unsure = ordL && i.target && i.lowOrder == null && over + 1 >= 3;
+      const nx = !i.superOver && ord && over + 1 < m.overs && !unsure ? ord[over + 1] : null;
+      const lastB = i.lastOverBowler !== null && i.lastOverBowler !== bIdx && i.bowlers[i.lastOverBowler] ? i.bowlers[i.lastOverBowler] : null;
+      const sur = pl => esc(pl.name.split(' ').slice(-1)[0]);
+      bcard = `<div class="tvc-name">${pLink(bw.players[bIdx])}</div><div class="tvc-fig">${oversFig(s.balls)}-${s.maidens || 0}-${s.runs}-${s.wkts}</div>
+        <div class="tvc-sub">Econ ${s.balls ? (s.runs * 6 / s.balls).toFixed(1) : '–'}${nx !== null ? ` · next: ${sur(bw.players[nx])}` : ''}</div>
+        ${lastB ? `<div class="tvc-sub">Last over: ${sur(bw.players[i.lastOverBowler])} ${oversFig(lastB.balls)}-${lastB.maidens || 0}-${lastB.runs}-${lastB.wkts}</div>` : ''}`;
+    }
+    return `<div class="tvcards">
+      <div class="panel tvc"><div class="ml-label">At the crease</div>
+        ${i.done ? '' : bat(i.striker) + (i.nonStriker !== null ? bat(i.nonStriker) : '<div class="ml-row"><span class="lastman">Last man · bats alone</span></div>')}
+        ${i.partnership ? `<div class="tvc-sub">P'ship ${i.partnership.runs} (${i.partnership.balls})</div>` : ''}</div>
+      <div class="panel tvc"><div class="ml-label">Bowling</div>${bcard}</div>
+    </div>${SETTINGS.simButtons ? `<div class="ml-small tvc-sim"><button class="secondary" data-act="auto-over">Auto over</button><button class="secondary" data-act="auto-inn">Sim inns</button></div>` : ''}`;
+  }
   return `<div class="panel controls mlive">
     <div class="ml-left">
       <div class="ml-small"><button class="secondary" data-act="auto-over">Auto over</button><button class="secondary" data-act="auto-inn">Sim inns</button></div>

@@ -77,6 +77,7 @@ function render() {
   state._lastScreen = state.screen;
   if (state.screen === 'profiles') return showProfiles();
   document.querySelector('.mainnav').hidden = false;
+  document.body.classList.toggle('tv-play', state.screen === 'play' && typeof viewMode === 'function' && viewMode() === 'tv');
   if (state.screen === 'home') renderHome();
   else if (state.screen === 'comp') renderComp(state.compKind);
   else if (state.screen === 'players') renderPlayers();

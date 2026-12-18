@@ -575,11 +575,25 @@ function tvLower(x0 = 16, x1 = 304) {
 const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x="80" y="140" width="160" height="${T.shot.name ? 34 : 24}" rx="4"/><text x="160" y="157">${esc(T.label)}</text>${T.shot.name ? `<text x="160" y="169" class="tv-shot">${esc(T.shot.name)}</text>` : ''}</g>`;
 // a phone held sideways shows more of the ground on each side
 const tvWide = () => !!(window.matchMedia && matchMedia('(orientation: landscape) and (max-height: 520px)').matches);
+// the screen height with the browser's bars showing (stays the same while the page scrolls)
+let tvProbe = null;
+const tvScreenH = () => {
+  try {
+    if (!tvProbe) { tvProbe = document.createElement('div'); tvProbe.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:100vh;height:100svh;visibility:hidden;pointer-events:none'; document.body.appendChild(tvProbe); }
+    return tvProbe.offsetHeight || window.innerHeight;
+  } catch (_) { return window.innerHeight; }
+};
 const tvSpan = () => {
   // a computer gets the 16:9 TV shape; an upright phone a closer camera, so the picture is taller
   if (!tvWide()) {
     if (!window.matchMedia) return [16, 304];
-    return matchMedia('(min-width: 861px)').matches ? [-32, 352] : matchMedia('(max-width: 560px)').matches ? [64, 256] : [16, 304];
+    if (matchMedia('(min-width: 861px)').matches) return [-32, 352];
+    if (!matchMedia('(max-width: 560px)').matches) return [16, 304];
+    // an upright phone: the picture takes the height that the menu bar and the two cards under it leave free
+    const W = document.documentElement.clientWidth || window.innerWidth;
+    const free = tvScreenH() - 44 - 128 - 24 - (SETTINGS.simButtons ? 46 : 0);
+    const w = Math.max(176, Math.min(288, 216 * W / Math.max(200, free)));
+    return [Math.round(160 - w / 2), Math.round(160 + w / 2)];
   }
   const de = document.documentElement, w = Math.max(288, Math.min(540, 216 * (de.clientWidth || window.innerWidth) / Math.max(1, window.innerHeight)));
   return [Math.round(160 - w / 2), Math.round(160 + w / 2)];
@@ -619,7 +633,7 @@ function tvHTML(L, animating) {
     <ellipse class="tv-shadow" id="tv-shadow" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y) : 0}" rx="${f2(r)}" ry="${f2(r * 0.45)}" opacity="${showBall && b.h > 0.5 ? 0.5 : 0}"/>
     <circle class="tv-ball" id="tv-ball" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y - b.h * 0.6) : 0}" r="${f2(r)}" opacity="${showBall ? 1 : 0}"/>
     ${bug.top}${bug.low}
-    ${banner}
+    <g transform="translate(160 155) scale(${Math.min(1, (x1 - x0) / 288 * 1.25).toFixed(3)}) translate(-160 -155)">${banner}</g>
   </svg></div>`;
 }
 function animateTv(box, L) {
