@@ -535,6 +535,9 @@ table.standings tr.q { background: rgba(232,197,71,.05); }
 .name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .rename-form { display: grid; gap: 6px; margin: 4px 0 12px; }
 .rename-form[hidden] { display: none; }
+.rename-form > input, .rate-row input { background: var(--bg-2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 10px 12px; font: inherit; min-width: 0; }
+.rate-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rate-row label { display: grid; gap: 4px; }
 .rename-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .rename-row input { flex: 1 1 180px; min-width: 0; background: var(--bg-2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 10px 12px; font: inherit; }
 
