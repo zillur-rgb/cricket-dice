@@ -23,6 +23,76 @@ function recordsPanelHTML() {
     <p class="muted" style="font-size:12px;margin:10px 0 0">When a record falls you get a pop-up. Fastest thirty/fifty count the ball the batter got there (older matches: balls faced in the whole innings).</p>
   </div>`;
 }
+// ======================= TITLES & FEUDS =======================
+const BELT_SHORT = { bat: 'Batting', bowl: 'Bowling', club: 'Club', tag: 'Tag Team' };
+const beltIcon = k => `<span class="belt belt-${k}" aria-hidden="true"></span>`;
+function holderHTML(k, h, opts = {}) {
+  const pm = pmap(), pl = id => pm[id] ? `<button class="plink" data-player="${id}">${esc(pm[id].name)}</button>` : esc(id);
+  if (k === 'club') return `<b>${esc(tname('cup', h))}</b>`;
+  if (k === 'tag') return `${pl(h[0])} &amp; ${pl(h[1])}`;
+  return pl(h);
+}
+const titleDate = meta => meta ? `${esc(meta.compName)} S${meta.season}` : '';
+function titlesPanelHTML() {
+  const db = state.db; if (!C.clubEra || !db.matches.some(m => m.comp === 'cup' || m.comp === 'liga')) return '';
+  const T = C.titlesOf(db), pm = pmap();
+  const clubOf = (k, h) => k === 'club' ? '' : k === 'tag' ? (pm[h[0]] ? ` <span class="muted">(${esc(tname('cup', pm[h[0]].city))})</span>` : '') : (pm[h] ? ` <span class="muted">(${esc(tname('cup', pm[h].city))})</span>` : '');
+  const beltCard = ([k, name]) => {
+    const B = T.belts[k], c = B.cur;
+    const longest = B.reigns.slice().sort((a, b) => b.defences - a.defences)[0];
+    const hist = B.reigns.slice(-8).reverse().map(r => `<li>${holderHTML(k, r.holder)} <span class="muted">· ${titleDate(r.from)} · ${r.defences} defence${r.defences === 1 ? '' : 's'}${r.wonFrom ? '' : ' · first champion'}${r.vacated ? ' · vacated' : ''}</span></li>`).join('');
+    return `<div class="title-card"><div class="cc-kicker">${beltIcon(k)} Städte ${esc(name)}</div>
+      ${c ? `<div class="title-holder">${holderHTML(k, c.holder)}${clubOf(k, c.holder)}</div><div class="muted" style="font-size:13px">Champion since ${titleDate(c.from)} · ${c.defences} defence${c.defences === 1 ? '' : 's'} · ${B.reigns.length} reign${B.reigns.length === 1 ? '' : 's'} in all</div>` : '<div class="muted">Vacant</div>'}
+      ${longest && longest.defences ? `<div class="muted" style="font-size:12px">Longest reign: ${holderHTML(k, longest.holder)} (${longest.defences} defences)</div>` : ''}
+      <details class="title-hist"><summary>Title history</summary><ol>${hist}</ol></details></div>`;
+  };
+  const feudRow = f => `<li><span class="feud-tag">FEUD</span> ${holderHTML('bat', f.bowl)} <span class="muted">v</span> ${holderHTML('bat', f.bat)}
+    <span class="muted">· since ${titleDate(f.start)}${f.end ? ` · ${f.winner === 'bat' ? 'won by the batter' : 'won by the bowler'} ${titleDate(f.end)}` : ` · ${f.runs}/${C.FEUD_RULES.runs} runs, ${f.outs}/${C.FEUD_RULES.outs} outs`}</span></li>`;
+  const act = T.active.slice().reverse(), done = T.feuds.filter(f => f.end).slice(-6).reverse();
+  return `<div class="panel titles-panel"><h2 class="card-head">Titles</h2>
+    <p class="muted" style="margin:0 0 10px;font-size:13px">A belt is on the line whenever its holder's club plays. Batting: an opponent scores more runs than the champion in that match. Bowling: an opponent takes more wickets. Club: beat the champions. Tag Team: a bigger partnership than the champion pair.</p>
+    <div class="title-grid">${C.BELTS.map(beltCard).join('')}</div>
+    <h2 class="card-head" style="margin-top:16px">Feuds</h2>
+    <p class="muted" style="margin:0 0 8px;font-size:13px">A feud starts when a bowler gets the same batter out ${C.FEUD_RULES.start} times. The batter wins it with ${C.FEUD_RULES.runs} runs off that bowler, the bowler by getting him out ${C.FEUD_RULES.outs} more times.</p>
+    ${act.length ? `<ul class="feud-list">${act.slice(0, 12).map(feudRow).join('')}</ul>${act.length > 12 ? `<p class="muted" style="font-size:13px">and ${act.length - 12} more</p>` : ''}` : '<p class="muted">No feud running.</p>'}
+    ${done.length ? `<div class="cc-kicker" style="margin-top:10px">Settled</div><ul class="feud-list">${done.map(feudRow).join('')}</ul>` : ''}
+  </div>`;
+}
+// what is on the line in a fixture: belts and feuds
+function stakeLine(a, b) {
+  if (!state.db) return '';
+  const S = C.titlesAtStake(state.db, a, b), pm = pmap(), nm = id => esc(pm[id] ? pm[id].name : id);
+  const parts = S.belts.map(x => `${beltIcon(x.belt)} ${BELT_SHORT[x.belt]} title${x.belt === 'club' ? '' : ` (${x.belt === 'tag' ? x.holder.map(nm).join(' & ') : nm(x.holder)})`}`)
+    .concat(S.feuds.map(f => `<span class="feud-tag">FEUD</span> ${nm(f.bowl)} v ${nm(f.bat)}`));
+  return parts.length ? `<div class="stake-line">${S.belts.length ? '<b>Title fight:</b> ' : ''}${parts.join(' · ')}</div>` : '';
+}
+// what happened to the belts and feuds in one match (scorecard)
+function titleEventsHTML(m) {
+  const T = C.titlesOf(state.db), evs = (T.events[m.id] || []); if (!evs.length) return '';
+  const pm = pmap(), nm = id => esc(pm[id] ? pm[id].name : id);
+  const who = (k, h) => k === 'club' ? esc(tname('cup', h)) : k === 'tag' ? h.map(nm).join(' & ') : nm(h);
+  const lines = evs.map(e => e.type === 'won' ? `${beltIcon(e.belt)} <b>${e.wonFrom ? 'NEW' : 'FIRST'} ${BELT_SHORT[e.belt].toUpperCase()} CHAMPION${e.belt === 'tag' ? 'S' : ''}:</b> ${who(e.belt, e.holder)}${e.wonFrom ? ` (took it from ${who(e.belt, e.wonFrom)}${e.info && e.info.score && e.belt !== 'club' ? ', ' + esc(e.info.score) : ''})` : ''}`
+    : e.type === 'kept' ? `${beltIcon(e.belt)} ${who(e.belt, e.holder)} kept the ${BELT_SHORT[e.belt]} title`
+    : e.type === 'vacated' ? `${beltIcon(e.belt)} The ${BELT_SHORT[e.belt]} titles were vacated (${who(e.belt, e.holder)} now play for different clubs)`
+    : e.type === 'feud-start' ? `<span class="feud-tag">FEUD</span> <b>${nm(e.feud.bowl)}</b> got <b>${nm(e.feud.bat)}</b> out for the ${C.FEUD_RULES.start === 2 ? 'second' : C.FEUD_RULES.start + 'th'} time: a feud begins`
+    : `<span class="feud-tag">FEUD</span> Feud over: <b>${nm(e.feud.winner === 'bat' ? e.feud.bat : e.feud.bowl)}</b> wins it against ${nm(e.feud.winner === 'bat' ? e.feud.bowl : e.feud.bat)}`);
+  return `<div class="title-events">${lines.map(l => `<div>${l}</div>`).join('')}</div>`;
+}
+// the player card: belts held now, past reigns, feuds
+function playerTitlesHTML(pid) {
+  const T = C.titlesOf(state.db), pm = pmap(), nm = id => esc(pm[id] ? pm[id].name : id);
+  const has = (k, h) => k === 'tag' ? h.includes(pid) : h === pid;
+  const now = [], past = {};
+  for (const [k] of C.BELTS) if (k !== 'club') for (const r of T.belts[k].reigns) if (has(k, r.holder)) {
+    if (r === T.belts[k].cur) now.push(`${beltIcon(k)} <b>${BELT_SHORT[k]} champion${k === 'tag' ? ` with ${nm(r.holder.find(x => x !== pid))}` : ''}</b> since ${titleDate(r.from)} (${r.defences} defence${r.defences === 1 ? '' : 's'})`);
+    else past[k] = (past[k] || 0) + 1;
+  }
+  const pastTxt = Object.entries(past).map(([k, n]) => `${n}× ${BELT_SHORT[k]} champion`).join(' · ');
+  const fs = T.active.filter(f => f.bat === pid || f.bowl === pid).map(f => `<span class="feud-tag">FEUD</span> with ${nm(f.bat === pid ? f.bowl : f.bat)} (${f.runs} runs, ${f.outs} outs since it began)`);
+  const lines = now.concat(pastTxt ? [`<span class="muted">Former ${pastTxt}</span>`] : [], fs);
+  return lines.length ? `<div class="player-titles">${lines.map(l => `<div>${l}</div>`).join('')}</div>` : '';
+}
+
 function hallOfFameHTML() {
   const db = state.db, pm = pmap();
   const rows = [];
@@ -102,6 +172,7 @@ function renderHistory() {
         ${state.store !== 'local' ? '<button class="secondary" id="btn-download">Download history.json</button><button class="secondary" id="btn-restore-file">Put back matches from a history.json</button>' : ''}
         <button class="secondary danger-ghost" id="btn-reset">Reset all history</button>
       </div></div>
+    ${titlesPanelHTML()}
     ${hallOfFameHTML()}
     ${recordsPanelHTML()}
     ${cabinetHTML()}

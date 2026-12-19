@@ -410,6 +410,7 @@ function nextUpHTML() {
       <div class="cc-kicker">${compPill(comp, f)} Next up · ${esc(fixtureLabel(comp, f))}</div>
       <div class="next-teams">${chipTeam(comp.kind, f.home)}<span class="vs">vs</span>${chipTeam(comp.kind, f.away)}${derbyTag(f.home, f.away)}</div>
       ${h2hLine(comp.kind, f.home, f.away)}
+      ${stakeLine(f.home, f.away)}
       <div class="muted" style="font-size:13px">${comp.overs} overs · ${esc(E.PITCHES[f.pitch].label)} pitch · ${nextUpLeft(n)}</div>
     </div>
     <div class="next-actions"><button class="primary" data-nu-play="${f.id}">Play</button><button class="secondary" data-nu-sim="${f.id}">Quick sim</button></div>
