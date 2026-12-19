@@ -512,7 +512,6 @@ function tvGround() {
     <rect x="-120" y="40" width="560" height="176" fill="url(#tv-grass)"/>${stripes}
     <path class="tv-rope" d="M-120 46 Q160 40 440 46"/>
     <polygon points="143,56 177,56 203.7,216 116.3,216" fill="url(#tv-strip)" class="tv-pitch"/>
-    <ellipse class="tv-worn" cx="160" cy="86" rx="7" ry="2.8"/><ellipse class="tv-worn" cx="160" cy="168" rx="13" ry="5"/>
     <path class="tv-crease" d="M138 80H182M132 178H188M149 73.5H171M128.5 190H191.5"/>`;
   return TV_GROUND;
 }

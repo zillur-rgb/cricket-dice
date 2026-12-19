@@ -639,15 +639,19 @@ function openPlayer(pid, opts) {
   if (!state.tmOpen) state.tmOpen = new Set(['honours']);
   if (!state.pcOpened) { state.pcOpened = true; state.tmOpen.add('pc-bat'); state.tmOpen.add('pc-bowl'); }
   modalCard.innerHTML = `<div class="cc-kicker">${roleName} · ${p.type === 'pace' ? 'Pace' : 'Spin'} · BAT ${p.bat} · BOWL ${p.bowl}</div>
-    <div class="name-row"><h2 style="margin:4px 0">${esc(p.name)}${formIcon(fm)}</h2><button class="link-btn" id="btn-rename">✏️ Rename</button></div>
+    <div class="name-row"><h2 style="margin:4px 0">${esc(p.name)}${formIcon(fm)}</h2>${p.edited ? '' : '<button class="link-btn" id="btn-rename">✏️ Edit (once)</button>'}</div>
     ${formLine}
     ${rateLine}
     ${(() => { const aw = C.playerAwards(db)[pid]; return aw && aw.length ? `<div class="badges">${aw.slice().reverse().map(a => `<span class="badge" title="${esc(a.label)} · Season ${a.season}">${a.icon} ${esc(a.label)} · S${a.season}</span>`).join('')}</div>` : ''; })()}
-    <form id="rename-form" class="rename-form" hidden>
-      <label for="rename-in" class="muted" style="font-size:13px">New name${state.store === 'cloud' && state.profile ? ` (only in ${esc(state.profile.name)}'s game)` : ''}</label>
-      <div class="rename-row"><input id="rename-in" maxlength="30" value="${esc(p.name)}" autocomplete="off"><button class="primary" type="submit">Save</button><button class="secondary" type="button" id="rename-cancel">Cancel</button></div>
+    ${p.edited ? '' : `<form id="rename-form" class="rename-form" hidden>
+      <p class="muted" style="font-size:13px;margin:0">Each player can be edited only once${state.store === 'cloud' && state.profile ? ` (only in ${esc(state.profile.name)}'s game)` : ''}. After saving, the Edit button is gone for this player.</p>
+      <label for="rename-in" class="muted" style="font-size:13px">Name</label>
+      <input id="rename-in" maxlength="30" value="${esc(p.name)}" autocomplete="off">
+      <div class="rate-row"><label class="muted" style="font-size:13px">Batting (1–99)<input id="edit-bat" type="number" inputmode="numeric" min="1" max="99" value="${p.bat}"></label>
+        <label class="muted" style="font-size:13px">Bowling (1–99)<input id="edit-bowl" type="number" inputmode="numeric" min="1" max="99" value="${p.bowl}"></label></div>
+      <div class="rename-row"><button class="primary" type="submit" id="edit-save">Save</button><button class="secondary" type="button" id="rename-cancel">Cancel</button></div>
       <p class="form-msg" id="rename-msg"></p>
-    </form>
+    </form>`}
     <p class="muted" style="margin:0 0 12px;font-size:14px">${C.clubEra(state.db) ? `Club: <b>${esc(tname('cup', p.city))}</b>${hasOld ? ` · Länderliga (old): ${p.state ? esc(tname('league', p.state)) : '–'}` : ''}` : `Städtepokal: ${esc(tname('cup', p.city))} · Länderliga: ${p.state ? esc(tname('league', p.state)) : 'not in a state squad'}`}<br>
       Player of the match: <b>${(db.stats[pid] || st0).all ? (db.stats[pid] || st0).all.motm : 0}</b> · Player of the series: <b>${(db.stats[pid] || st0).all ? (db.stats[pid] || st0).all.pos : 0}</b>${seriesTitles(pid)}${C.clubEra(db) ? ` · Team of the Round: <b>${totrN}</b>` : ''}</p>
     ${teamHistoryHTML(pid)}
@@ -667,19 +671,50 @@ function openPlayer(pid, opts) {
   modalCard.querySelectorAll('[data-match]').forEach(b => b.onclick = () => { state.modalBack = null; openMatchCard(b.dataset.match, { back: () => openPlayer(pid, { ...(opts || {}), back }) }); });
   document.getElementById('ps-season').onchange = e => openPlayer(pid, { back, season: e.target.value });
   const form = document.getElementById('rename-form');
-  document.getElementById('btn-rename').onclick = () => { form.hidden = false; const i = document.getElementById('rename-in'); i.focus(); i.select(); };
-  document.getElementById('rename-cancel').onclick = () => { form.hidden = true; };
-  form.onsubmit = async e => {
-    e.preventDefault();
-    const name = document.getElementById('rename-in').value.trim().replace(/\s+/g, ' ');
-    const msg = document.getElementById('rename-msg');
-    if (!name) { msg.textContent = 'Enter a name.'; return; }
-    if (name === p.name) { form.hidden = true; return; }
-    if (state.db.players.some(x => x.id !== pid && x.name.toLowerCase() === name.toLowerCase())) { msg.textContent = 'Another player already has that name.'; return; }
-    msg.textContent = 'Saving…';
-    if (await renamePlayerHere(pid, name)) openPlayer(pid);
-    else msg.textContent = state.saveMsg;
-  };
+  if (form) {
+    let armed = false;
+    document.getElementById('btn-rename').onclick = () => { form.hidden = false; const i = document.getElementById('rename-in'); i.focus(); i.select(); };
+    document.getElementById('rename-cancel').onclick = () => { form.hidden = true; armed = false; document.getElementById('edit-save').textContent = 'Save'; document.getElementById('rename-msg').textContent = ''; };
+    form.oninput = () => { armed = false; document.getElementById('edit-save').textContent = 'Save'; document.getElementById('rename-msg').textContent = ''; };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const name = document.getElementById('rename-in').value.trim().replace(/\s+/g, ' ');
+      const bat = Number(document.getElementById('edit-bat').value), bowl = Number(document.getElementById('edit-bowl').value);
+      const msg = document.getElementById('rename-msg');
+      if (!name) { msg.textContent = 'Enter a name.'; return; }
+      if (![bat, bowl].every(v => Number.isInteger(v) && v >= 1 && v <= 99)) { msg.textContent = 'Ratings must be whole numbers from 1 to 99.'; return; }
+      if (name === p.name && bat === p.bat && bowl === p.bowl) { form.hidden = true; return; }
+      if (state.db.players.some(x => x.id !== pid && x.name.toLowerCase() === name.toLowerCase())) { msg.textContent = 'Another player already has that name.'; return; }
+      // the only edit this player gets: a second press of Save confirms it
+      if (!armed) { armed = true; document.getElementById('edit-save').textContent = 'Yes, save'; msg.textContent = 'This is the only edit for this player. Press "Yes, save" to confirm.'; return; }
+      msg.textContent = 'Saving…';
+      if (await editPlayerHere(pid, name, bat, bowl)) openPlayer(pid);
+      else msg.textContent = state.saveMsg;
+    };
+  }
+}
+
+// One edit per player (name, batting and bowling rating), only in the open profile; the normal save sends it
+async function editPlayerHere(pid, name, bat, bowl) {
+  const p = state.db.players.find(x => x.id === pid);
+  const old = { name: p.name, bat: p.bat, bowl: p.bowl };
+  const changed = name !== p.name ? C.renamePlayer(state.db, pid, name) : [];
+  const resend = changed.filter(id => state.savedIds.has(id));
+  for (const id of resend) state.savedIds.delete(id);          // re-upload scorecards whose text changed
+  p.bat = bat; p.bowl = bowl; p.edited = true;
+  if (!(await save())) {
+    if (name !== old.name) C.renamePlayer(state.db, pid, old.name);
+    p.bat = old.bat; p.bowl = old.bowl; delete p.edited;
+    for (const id of resend) state.savedIds.add(id);
+    return false;
+  }
+  if (state.match) for (const t of state.match.teams) for (const pl of t.players) if (pl.pid === pid) pl.name = name;
+  const parts = [];
+  if (name !== old.name) parts.push(`${old.name} is now ${name}`);
+  if (bat !== old.bat || bowl !== old.bowl) parts.push(`BAT ${old.bat} → ${bat} · BOWL ${old.bowl} → ${bowl}`);
+  showToast(parts.join(' · '));
+  render();
+  return true;
 }
 
 // Renames only in the open profile; the normal save sends the new names to its own records
