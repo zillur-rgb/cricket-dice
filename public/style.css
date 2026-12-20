@@ -1207,21 +1207,3 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
   .tvc-sub { font-size: 11.5px; color: var(--muted); }
   .tvc-sim { margin-top: 8px; }
 }
-/* Titles and feuds */
-.belt { display: inline-block; position: relative; width: 20px; height: 8px; border-radius: 3px; vertical-align: 1px; margin-right: 2px;
-  background: linear-gradient(#3a2a12, #1d150a); box-shadow: inset 0 0 0 1px rgba(255,215,0,.35); }
-.belt::after { content: ''; position: absolute; left: 5px; top: -3px; width: 10px; height: 14px; border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #fff3c4, #e9b827 45%, #a77a12); box-shadow: 0 0 0 1px #6e5210; }
-.belt-bowl::after { background: radial-gradient(circle at 40% 35%, #f3f6ff, #b9c4d6 45%, #6d7a90); box-shadow: 0 0 0 1px #4a5568; }
-.belt-club::after { background: radial-gradient(circle at 40% 35%, #ffe3d3, #d9773a 45%, #8a3f12); box-shadow: 0 0 0 1px #6a2f0c; }
-.belt-tag::after { background: radial-gradient(circle at 40% 35%, #e7fff6, #3fbf9a 45%, #1d6e55); box-shadow: 0 0 0 1px #15523f; }
-.title-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-.title-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 4px; align-content: start; min-width: 0; }
-.title-holder { font-size: 17px; font-weight: 700; }
-.title-hist summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 4px; }
-.title-hist ol { margin: 6px 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 3px; }
-.feud-tag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .6px; padding: 1px 5px; border-radius: 4px; background: #7a1f1f; color: #ffd9d9; vertical-align: 1px; }
-.feud-list { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
-.stake-line { font-size: 13px; margin: 2px 0 4px; }
-.title-events { display: grid; gap: 4px; font-size: 14px; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: rgba(233,184,39,.08); border: 1px solid rgba(233,184,39,.25); }
-.player-titles { display: grid; gap: 4px; font-size: 14px; margin: 0 0 10px; }

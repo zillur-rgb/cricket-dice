@@ -1509,120 +1509,6 @@
     return { asBat: list(asBat), asBowl: list(asBowl), any: n > 0 };
   }
 
-
-  // ---------------- Titles and feuds ----------------
-  // Wrestling-style belts, worked out from every Städteliga and Städtepokal match in the order they were played
-  // (nothing is stored, so every device agrees). A belt is only on the line when its holder's club plays.
-  //   bat:  the holder loses it to an opponent who scores more runs than him in that match
-  //   bowl: ... to an opponent who takes more wickets (same wickets: fewer runs given)
-  //   club: ... to any club that beats the holders
-  //   tag:  the two batters hold it together; a bigger partnership by the opponents in that match takes it
-  // Feud: a bowler gets the same batter out twice. It ends when the batter takes 20 runs off him (batter wins)
-  // or is out to him twice more (bowler wins).
-  const BELTS = [['bat', 'Batting Title'], ['bowl', 'Bowling Title'], ['club', 'Club Title'], ['tag', 'Tag Team Titles']];
-  const FEUD = { start: 2, runs: 20, outs: 2 };
-  let titlesCache = null;
-  function titlesOf(db) {
-    const ms = (db.matches || []).filter(m => (m.comp === 'liga' || m.comp === 'cup') && m.teams && m.innings && m.innings.length >= 2);
-    const key = ms.length + ':' + (ms.length ? ms[ms.length - 1].id : '');
-    if (titlesCache && titlesCache.db === db && titlesCache.key === key) return titlesCache.val;
-    const belts = {}; for (const [k, name] of BELTS) belts[k] = { key: k, name, cur: null, reigns: [] };
-    const events = {}, pairs = {}, feuds = [];
-    const ev = (m, e) => (events[m.id] = events[m.id] || []).push(e);
-    for (const m of ms) {
-      const meta = { id: m.id, date: m.date, compName: m.compName, season: m.season, stage: m.stage };
-      const side = {}, runs = {}, wk = {}, best = {};
-      for (const I of m.innings) {
-        const other = m.teams.find(t => t !== I.team);
-        for (const b of I.batting) { side[b.pid] = I.team; runs[b.pid] = (runs[b.pid] || 0) + b.r; }
-        for (const x of I.dnb || []) side[x] = I.team;
-        for (const b of I.bowling) { side[b.pid] = other; const w = wk[b.pid] || (wk[b.pid] = { w: 0, r: 0 }); w.w += b.w; w.r += b.r; }
-        for (const pt of I.parts || []) if (pt.p && pt.p.length === 2 && (!best[I.team] || pt.r > best[I.team].r)) best[I.team] = { p: pt.p.slice(), r: pt.r };
-      }
-      const take = (k, holder, info) => {
-        const B = belts[k], prev = B.cur;
-        if (prev) prev.to = meta;
-        B.cur = { holder, from: meta, to: null, defences: 0, wonFrom: prev ? prev.holder : null, ...info };
-        B.reigns.push(B.cur);
-        ev(m, { type: 'won', belt: k, holder, wonFrom: B.cur.wonFrom, info });
-      };
-      const keep = k => { belts[k].cur.defences++; ev(m, { type: 'kept', belt: k, holder: belts[k].cur.holder }); };
-      // batting title
-      const topRuns = t => Object.keys(runs).filter(p => side[p] === t).sort((a, b) => runs[b] - runs[a])[0];
-      { const B = belts.bat, h = B.cur && B.cur.holder;
-        if (!h) { const p = Object.keys(runs).sort((a, b) => runs[b] - runs[a])[0]; if (p) take('bat', p, { team: side[p], score: `${runs[p]}` }); }
-        else if (side[h] !== undefined) {
-          const o = topRuns(m.teams.find(t => t !== side[h])), mine = runs[h] || 0;
-          if (o && runs[o] > mine) take('bat', o, { team: side[o], score: `${runs[o]} to ${mine}` }); else keep('bat');
-        } }
-      // bowling title
-      const better = (a, b) => a.w > b.w || (a.w === b.w && a.w > 0 && a.r < b.r);
-      const topBowl = t => Object.keys(wk).filter(p => side[p] === t).sort((a, b) => (wk[b].w - wk[a].w) || (wk[a].r - wk[b].r))[0];
-      { const B = belts.bowl, h = B.cur && B.cur.holder;
-        if (!h) { const p = Object.keys(wk).sort((a, b) => (wk[b].w - wk[a].w) || (wk[a].r - wk[b].r))[0]; if (p && wk[p].w > 0) take('bowl', p, { team: side[p], score: `${wk[p].w}/${wk[p].r}` }); }
-        else if (side[h] !== undefined) {
-          const o = topBowl(m.teams.find(t => t !== side[h])), mine = wk[h] || { w: 0, r: 0 };
-          if (o && better(wk[o], mine)) take('bowl', o, { team: side[o], score: `${wk[o].w}/${wk[o].r} to ${mine.w}/${mine.r}` }); else keep('bowl');
-        } }
-      // club title
-      { const B = belts.club, h = B.cur && B.cur.holder;
-        if (!h) { if (m.winner) take('club', m.winner, {}); }
-        else if (m.teams.includes(h)) { if (m.winner && m.winner !== h) take('club', m.winner, { score: m.result }); else keep('club'); } }
-      // tag team titles
-      { const B = belts.tag, h = B.cur && B.cur.holder;
-        const pairRuns = (t, pr) => { let r = 0; for (const I of m.innings) if (I.team === t) for (const pt of I.parts || []) if (pt.p && pt.p.length === 2 && pt.p.includes(pr[0]) && pt.p.includes(pr[1])) r = Math.max(r, pt.r); return r; };
-        if (!h) { const b = Object.values(best).sort((x, y) => y.r - x.r)[0]; if (b) take('tag', b.p, { team: side[b.p[0]], score: `${b.r}` }); }
-        else {
-          const s0 = side[h[0]], s1 = side[h[1]];
-          if (s0 !== undefined && s1 !== undefined && s0 !== s1) {
-            // the champions now play for different clubs: the titles are vacated, the best partnership of this match takes them
-            ev(m, { type: 'vacated', belt: 'tag', holder: h }); B.cur.to = meta; B.cur.vacated = true; B.cur = null;
-            const b = Object.values(best).sort((x, y) => y.r - x.r)[0]; if (b) take('tag', b.p, { team: side[b.p[0]], score: `${b.r}` });
-          } else if (s0 !== undefined && s0 === s1) {
-            const mine = pairRuns(s0, h), o = best[m.teams.find(t => t !== s0)];
-            if (o && o.r > mine) take('tag', o.p, { team: side[o.p[0]], score: `${o.r} to ${mine}` }); else keep('tag');
-          }
-        } }
-      // feuds
-      const seen = new Set();
-      for (const I of m.innings) for (const [bat, bowl, r, b, o] of I.vs || []) {
-        const k = bowl + '|' + bat, P = pairs[k] || (pairs[k] = { outs: 0, feud: null });
-        const F = P.feud;
-        if (F) {
-          F.runs += r; F.outs += o; if (!seen.has(k)) { F.matches++; seen.add(k); }
-          if (F.runs >= FEUD.runs || F.outs >= FEUD.outs) {
-            F.end = meta; F.winner = F.runs >= FEUD.runs ? 'bat' : 'bowl'; P.feud = null;
-            ev(m, { type: 'feud-end', feud: F });
-          }
-        } else if (o) {
-          P.outs += o;
-          if (P.outs >= FEUD.start) {
-            P.outs = 0;
-            const nf = { bat, bowl, start: meta, end: null, winner: null, runs: 0, outs: 0, matches: 0, batTeam: side[bat], bowlTeam: side[bowl] };
-            P.feud = nf; feuds.push(nf); seen.add(k);
-            ev(m, { type: 'feud-start', feud: nf });
-          }
-        }
-      }
-    }
-    const val = { belts, events, feuds, active: feuds.filter(f => !f.end), BELTS };
-    titlesCache = { db, key, val };
-    return val;
-  }
-  // what is on the line when these two clubs meet: belts held by either club's players (by their club now) and feuds between them
-  function titlesAtStake(db, a, b) {
-    const T = titlesOf(db), club = pid => { const p = db.players.find(x => x.id === pid); return p ? p.city : null; };
-    const belts = [];
-    for (const [k] of BELTS) {
-      const c = T.belts[k].cur; if (!c) continue;
-      const h = c.holder;
-      const at = k === 'club' ? h : k === 'tag' ? (club(h[0]) === club(h[1]) ? club(h[0]) : null) : club(h);
-      if (at === a || at === b) belts.push({ belt: k, holder: h, club: at });
-    }
-    const feuds = T.active.filter(f => { const x = club(f.bat), y = club(f.bowl); return (x === a && y === b) || (x === b && y === a); });
-    return { belts, feuds };
-  }
-
   // ---------------- Season ceremony ----------------
   // Everything handed out after the last match of a club season (Städteliga + Städtepokal).
   function statsOf(db, ms) {
@@ -2520,7 +2406,7 @@
     buildMatch, simulateFixture, pendingFixtures, orderedPending, nextClubFixture, playSlot, canPlayNow, fmtStats, blankStats: blank, statSeasons, clubRecords, CLUB_RECORD_ORDER,
     impactScores, playerOfMatch, seriesRace, figuresLine, formMap, formOf, raceFor, seasonRecords,
     ligaFinal, allTimeRecords, brokenRecords, trophyCabinet, seasonStory, RECORD_ORDER, seasonCeremony, playerAwards,
-    DERBIES, derbyOf, headToHead, titlesOf, titlesAtStake, BELTS, FEUD_RULES: FEUD, roundsOf, teamOfRound, totrCounts, matchReport, playerHeadToHead,
+    DERBIES, derbyOf, headToHead, roundsOf, teamOfRound, totrCounts, matchReport, playerHeadToHead,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CricketComp = api;
