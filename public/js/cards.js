@@ -23,7 +23,7 @@ function openMatchCard(id, opts) {
   modalCard.innerHTML = `<div class="cc-kicker">${esc(m.compName)} S${m.season} · ${esc(C.STAGE_LABEL[m.stage])}${m.group ? ' ' + m.group : ''} · ${m.mode === 'played' ? 'played' : 'simulated'}</div>
     <h2 style="margin:4px 0 2px">${esc(m.result)}</h2>
     <p class="muted" style="margin:0 0 10px;font-size:13px">${derbyTag(m.teams[0], m.teams[1])}Player of the match: <button class="plink" data-player="${m.motm}">${esc(pm[m.motm].name)}</button> (${esc(C.figuresLine(m.innings, m.motm))}) · ${esc(E.PITCHES[m.pitch].label)} pitch</p>
-    ${m.comp === 'liga' || m.comp === 'cup' ? titleEventsHTML(m) + reportHTML(m) : ''}
+    ${m.comp === 'liga' || m.comp === 'cup' ? reportHTML(m) : ''}
     ${inns}
     ${(m.superOvers || []).length ? `<h3 style="margin:4px 0 8px">Super Over${m.superOvers.length > 2 ? 's' : ''}</h3>
       <div class="so-list">${m.superOvers.map(s => `<div class="so-row"><span class="so-tag">${s.n > 1 ? s.n + '. ' : ''}Super Over</span>${chipTeam(kind, s.team)} <b class="num">${s.runs}/${s.wkts}</b>
@@ -642,7 +642,6 @@ function openPlayer(pid, opts) {
     <div class="name-row"><h2 style="margin:4px 0">${esc(p.name)}${formIcon(fm)}</h2>${p.edited ? '' : '<button class="link-btn" id="btn-rename">✏️ Edit (once)</button>'}</div>
     ${formLine}
     ${rateLine}
-    ${playerTitlesHTML(pid)}
     ${(() => { const aw = C.playerAwards(db)[pid]; return aw && aw.length ? `<div class="badges">${aw.slice().reverse().map(a => `<span class="badge" title="${esc(a.label)} · Season ${a.season}">${a.icon} ${esc(a.label)} · S${a.season}</span>`).join('')}</div>` : ''; })()}
     ${p.edited ? '' : `<form id="rename-form" class="rename-form" hidden>
       <p class="muted" style="font-size:13px;margin:0">Each player can be edited only once${state.store === 'cloud' && state.profile ? ` (only in ${esc(state.profile.name)}'s game)` : ''}. After saving, the Edit button is gone for this player.</p>
