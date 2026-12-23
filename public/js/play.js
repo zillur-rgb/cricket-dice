@@ -167,6 +167,13 @@ function mobileLiveHTML(tv = viewMode() === 'tv') {
     return `<span class="tok sm ${cls}">${esc(t)}</span>`;
   }).join('');
   if (tv) {
+    // a narrow card: the name on its own line, the score under it, so nothing is cut off
+    const batTv = idx => {
+      const b = i.batters[idx];
+      const lim = m.maxBallsPerBatter && !b.returned && !i.superOver ? `/${m.maxBallsPerBatter}` : '';
+      return `<div class="tvc-bat${idx === i.striker ? ' on-strike' : ''}"><div class="tvc-bname">${pLink(bt.players[idx], idx === i.striker ? ' *' : '')}</div>
+        <div class="tvc-bscore"><b>${b.runs}</b> (${b.balls}${lim})${b.fours || b.sixes ? ` <span class="tvc-b46">${b.fours}×4 ${b.sixes}×6</span>` : ''}</div></div>`;
+    };
     // TV view on a phone: two cards under the picture, the batters and the bowler
     let bcard = '<div class="ml-row muted">Choose a bowler</div>';
     if (bIdx !== null) {
@@ -183,7 +190,7 @@ function mobileLiveHTML(tv = viewMode() === 'tv') {
     }
     return `<div class="tvcards">
       <div class="panel tvc"><div class="ml-label">At the crease</div>
-        ${i.done ? '' : bat(i.striker) + (i.nonStriker !== null ? bat(i.nonStriker) : '<div class="ml-row"><span class="lastman">Last man · bats alone</span></div>')}
+        ${i.done ? '' : batTv(i.striker) + (i.nonStriker !== null ? batTv(i.nonStriker) : '<div class="ml-row"><span class="lastman">Last man · bats alone</span></div>')}
         ${i.partnership ? `<div class="tvc-sub">P'ship ${i.partnership.runs} (${i.partnership.balls})</div>` : ''}</div>
       <div class="panel tvc"><div class="ml-label">Bowling</div>${bcard}</div>
     </div>${SETTINGS.simButtons ? `<div class="ml-small tvc-sim"><button class="secondary" data-act="auto-over">Auto over</button><button class="secondary" data-act="auto-inn">Sim inns</button></div>` : ''}`;
