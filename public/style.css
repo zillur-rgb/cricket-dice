@@ -1202,6 +1202,11 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
   .tvdrawer-sep { height: 1px; background: var(--line); margin: 8px 18px; }
   .tvcards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .tvcards .tvc { padding: 10px 12px; min-height: 112px; display: grid; gap: 3px; align-content: start; min-width: 0; }
+  .tvc-bat { display: grid; gap: 1px; min-width: 0; }
+  .tvc-bname { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .tvc-bat.on-strike .tvc-bname { font-weight: 700; }
+  .tvc-bscore { font-family: var(--mono); font-size: 13px; display: flex; flex-wrap: wrap; column-gap: 6px; }
+  .tvc-b46 { color: var(--muted); font-size: 12px; }
   .tvc-name { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tvc-fig { font-family: var(--mono); font-weight: 700; font-size: 17px; }
   .tvc-sub { font-size: 11.5px; color: var(--muted); }
