@@ -284,6 +284,8 @@ function playBall() {
     state.fresh = false;
     if (ev.outcome === '6' || ev.outcome === 'W') { try { navigator.vibrate && navigator.vibrate(ev.outcome === 'W' ? [90, 50, 90] : [40, 40, 90]); } catch (_) { /* no vibration here */ } }
     sfxResult(ev);
+    // the crowd in the TV view: up for a four, louder for a six or a wicket, longest for a 30, a 50, 3 wickets or a hat-trick
+    if (viewMode() === 'tv') { const k = viewKey(ev); cheer(ach.length ? 3 : k === '6' || k === 'W' ? 2 : k === '4' ? 1 : 0); }
     ach.forEach(pushBanner);
   });
 }

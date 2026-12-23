@@ -349,7 +349,7 @@ const TV_BAT = [164, 72];
 const tvScale = y => 0.32 + Math.max(0, y - 40) / 160 * 0.78;      // perspective: things further away are smaller
 // the batters' ends: the striker on the right of the pitch at the far end, the non-striker on the left at the near end;
 // when they run, each keeps to their own side of the pitch
-const TV_ENDS = { str: [[169, 79], [176, 187]], ns: [[138, 186], [154, 80]] };
+const TV_ENDS = { str: [[169, 79], [176, 187]], ns: [[126, 186], [154, 80]] };
 const tvBatScale = y => 0.78 + (y - 79) / 107 * 0.17;
 // the stroke the batter plays, from where the ball goes: its name and the bat's angle at the end of the swing
 // (0 = bat hanging straight down, + = turned to the off side, which is the screen's left in this view)
@@ -376,6 +376,28 @@ function tvFielder(T, ex, ey, t0, t1, opts = {}) {
   const stop = opts.stop || 0;
   const to = tvClamp(ex - dx / len * stop, ey - dy / len * stop * 0.6);
   T.fielder = { from, to, t0, t1 };
+}
+// the crowd: a swell of noise through a band filter, louder and longer for bigger moments
+function roar(level) {
+  try {
+    if (!SETTINGS.sound) return;
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const len = [0, 1.8, 2.8, 4.2][level], n = Math.floor(audioCtx.sampleRate * len), buf = audioCtx.createBuffer(1, n, audioCtx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (0.7 + 0.3 * Math.sin(i / audioCtx.sampleRate * 9 * Math.PI));
+    const src = audioCtx.createBufferSource(), f = audioCtx.createBiquadFilter(), g = audioCtx.createGain(), t = audioCtx.currentTime, v = [0, 0.05, 0.09, 0.12][level];
+    src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.6;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.25); g.gain.setValueAtTime(v, t + len * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    src.connect(f).connect(g).connect(audioCtx.destination); src.start(); src.stop(t + len);
+  } catch (_) { /* no sound here */ }
+}
+let cheerT = null;
+function cheer(level) {
+  if (reducedMotion()) return;
+  const svg = document.querySelector('#delivery svg.tv'); if (!svg || !level) return;
+  svg.classList.remove('cheer-1', 'cheer-2', 'cheer-3'); svg.classList.add('cheer-' + level);
+  roar(level);
+  clearTimeout(cheerT); cheerT = setTimeout(() => svg.classList.remove('cheer-' + level), [0, 1800, 2800, 4200][level]);
 }
 function tvPlan(ev) {
   const T = { ball: [], end: 0, snd: [], stumps: null, keeper: null, bowler: 380, hit: null, label: '', tone: '', bat: 760,
@@ -496,23 +518,60 @@ function tvFielderPos(T, t) {
 }
 // a figure placed with its feet at (x, y), its size set by how far away it is
 const tvPlace = (x, y, s) => `translate(${f2(x)} ${f2(y)}) scale(${f2(s)})`;
-let TV_GROUND = null;
+let TV_GROUND = null, TV_CAM = '';
 function tvGround() {
   if (TV_GROUND) return TV_GROUND;
-  let crowd = '';
-  const shirts = ['#d9d4c7', '#c0504d', '#4f81bd', '#e8c547', '#9bbb59', '#f2f2f2', '#8064a2', '#e67e22'];
-  for (let row = 0; row < 4; row++) for (let i = -24; i < 94; i++) crowd += `<circle cx="${f2(i * 4.7 + (row % 2) * 2.3 - 4)}" cy="${f2(8 + row * 5.5)}" r="1.5" fill="${shirts[(i * 3 + row * 5) % shirts.length]}" opacity="${(0.5 + ((i * 7 + row) % 5) * 0.1).toFixed(2)}"/>`;
-  let stripes = '';
-  for (let i = -17; i <= 17; i += 2) stripes += `<polygon class="tv-stripe" points="${160 + i * 9},40 ${160 + (i + 1) * 9},40 ${160 + (i + 1) * 67},216 ${160 + i * 67},216"/>`;
-  TV_GROUND = `<defs><linearGradient id="tv-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1620"/><stop offset="1" stop-color="#1b2a33"/></linearGradient>
-      <linearGradient id="tv-grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b6a3b"/><stop offset="1" stop-color="#3f8c50"/></linearGradient>
-      <linearGradient id="tv-strip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c7b184"/><stop offset="1" stop-color="#dccb9f"/></linearGradient></defs>
-    <rect x="-120" width="560" height="40" fill="url(#tv-sky)"/>${crowd}
-    <rect class="tv-boards" x="-120" y="32" width="560" height="8"/>
-    <rect x="-120" y="40" width="560" height="176" fill="url(#tv-grass)"/>${stripes}
-    <path class="tv-rope" d="M-120 46 Q160 40 440 46"/>
+  // the stands: three tiers of spectators under a roof
+  const shirts = ['#e8e3d6', '#c0504d', '#4f81bd', '#e8c547', '#9bbb59', '#f2f2f2', '#8064a2', '#e67e22', '#2f2f2f'];
+  // the crowd in blocks, so a cheer can ripple along the stand; each fan has arms that only show when they cheer
+  const fans = (iFrom, iTo, per) => {
+    const SEC = Math.ceil((iTo - iFrom) / per), body = Array(SEC).fill(''), armA = Array(SEC).fill(''), armB = Array(SEC).fill('');
+    for (let row = 0; row < 7; row++) {
+      const y = 7 + row * 3.4, sx = 3.1 - row * 0.05;
+      for (let i = iFrom; i < iTo; i++) {
+        const x = i * sx + (row % 2) * 1.5 - 4, c = shirts[(((i * 7 + row * 3 + (i * i) % 5) % shirts.length) + shirts.length) % shirts.length];
+        const k = Math.min(SEC - 1, Math.floor((i - iFrom) / per));
+        body[k] += `<rect x="${f2(x)}" y="${f2(y)}" width="2.2" height="2.3" rx=".5" fill="${c}"/><circle cx="${f2(x + 1.1)}" cy="${f2(y - .5)}" r=".75" fill="#d9a77f"/>`;
+        armA[k] += `M${f2(x + .2)} ${f2(y + .4)}l-.7 -2.2M${f2(x + 2)} ${f2(y + .4)}l.7 -2.2`;
+        armB[k] += `M${f2(x + .2)} ${f2(y + .4)}l-1.3 -1.6M${f2(x + 2)} ${f2(y + .4)}l1.3 -1.6`;
+      }
+    }
+    return body.map((b, k) => `<g class="tv-sec${k % 2 ? ' odd' : ''}" style="--d:${((k * 0.137) % 0.5).toFixed(2)}s">${b}<path class="tv-arm a" d="${armA[k]}"/><path class="tv-arm b" d="${armB[k]}"/></g>`).join('');
+  };
+  const crowd = fans(-40, 150, 16);
+  // the close-up for the crowd camera: the fans behind the sight screen's left, in smaller blocks
+  TV_CAM = fans(40, 64, 3);
+  // flags and camera flashes in the stands, seen only when the crowd goes up
+  const flagCols = [['#c0392b', '#fff'], ['#2e86de', '#fff'], ['#f2c94c', '#111'], ['#00796b', '#f2c94c'], ['#111', '#e8c547']];
+  let flags = '', flashes = '';
+  for (let i = 0; i < 16; i++) {
+    const x = -100 + i * 33 + (i % 3) * 7, y = 9 + (i % 4) * 4.2, [a, b] = flagCols[i % flagCols.length];
+    flags += `<g class="tv-flag" style="--d:${(i * 0.11 % 0.6).toFixed(2)}s"><path d="M${x} ${y + 7}V${y}" stroke="#ddd" stroke-width=".45"/><g class="tv-cloth"><rect x="${x}" y="${y}" width="6" height="2" fill="${a}"/><rect x="${x}" y="${y + 2}" width="6" height="2" fill="${b}"/></g></g>`;
+  }
+  for (let i = 0; i < 26; i++) flashes += `<circle class="tv-flash" cx="${f2(-110 + ((i * 97) % 540))}" cy="${f2(8 + (i * 13) % 21)}" r="1.1" style="--d:${(i * 0.23 % 2.4).toFixed(2)}s"/>`;
+  // sponsor boards (made-up names)
+  const ads = [['RUHRPOWER', '#0b3d91', '#fff'], ['DICE BANK', '#c62828', '#fff'], ['STÄDTE TV', '#111', '#f2c94c'], ['KÖLSCH 24', '#f2c94c', '#111'], ['SIX AIR', '#00796b', '#fff'], ['PITCH+', '#6a1b9a', '#fff']];
+  let boards = '';
+  for (let i = 0; i < 14; i++) { const [t, bg, fg] = ads[i % ads.length], x = -120 + i * 40; boards += `<rect x="${x}" y="31" width="40" height="7" fill="${bg}"/><text x="${x + 20}" y="36.4" class="tv-ad" fill="${fg}">${t}</text>`; }
+  // grass mown across the ground: bands get wider towards the camera
+  let stripes = '', y = 40;
+  for (let i = 0; y < 216; i++) { const h = 3 + (y - 40) * 0.11; if (i % 2) stripes += `<rect x="-120" y="${f2(y)}" width="560" height="${f2(h)}" class="tv-band"/>`; y += h; }
+  TV_GROUND = `<defs><linearGradient id="tv-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb2e0"/><stop offset="1" stop-color="#c9def0"/></linearGradient>
+      <linearGradient id="tv-grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b8a3f"/><stop offset="1" stop-color="#55a24c"/></linearGradient>
+      <linearGradient id="tv-strip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cdb98b"/><stop offset="1" stop-color="#e2d3a8"/></linearGradient>
+      <pattern id="tv-grain" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="none"/><circle cx="1" cy="1" r=".35" fill="rgba(120,95,55,.35)"/><circle cx="4" cy="3.5" r=".3" fill="rgba(255,245,215,.5)"/><circle cx="2.5" cy="5" r=".25" fill="rgba(120,95,55,.3)"/></pattern>
+      <linearGradient id="tv-wear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(150,115,70,0)"/><stop offset=".5" stop-color="rgba(150,115,70,.45)"/><stop offset="1" stop-color="rgba(150,115,70,0)"/></linearGradient></defs>
+    <rect x="-120" width="560" height="31" fill="url(#tv-sky)"/>
+    <rect x="-120" y="2" width="560" height="29" fill="#2b3138"/><g class="tv-crowd">${crowd}${flags}${flashes}</g>
+    <rect x="-120" y="0" width="560" height="3" fill="#cfd5dc"/>
+    <rect x="146" y="20" width="28" height="11" fill="#f2f2ee"/>
+    ${boards}
+    <rect x="-120" y="38" width="560" height="178" fill="url(#tv-grass)"/>${stripes}
+    <path class="tv-rope" d="M-120 44 Q160 39 440 44"/>
     <polygon points="143,56 177,56 203.7,216 116.3,216" fill="url(#tv-strip)" class="tv-pitch"/>
-    <path class="tv-crease" d="M138 80H182M132 178H188M149 73.5H171M128.5 190H191.5"/>`;
+    <polygon points="143,56 177,56 203.7,216 116.3,216" fill="url(#tv-grain)"/>
+    <polygon points="147,78 173,78 174.6,96 145.4,96" fill="url(#tv-wear)"/><polygon points="139,150 181,150 184,180 136,180" fill="url(#tv-wear)"/>
+    <path class="tv-crease" d="M138 80H182M132 178H188M149 73.5H171M128.5 190H191.5M149 73.5V82M171 73.5V82M141 190V174M179 190V174"/>`;
   return TV_GROUND;
 }
 const tvStumps = (cx, base, h, w, cls, id) => `<g class="${cls}" id="${id}">${[-1, 0, 1].map(i => `<rect x="${f2(cx + i * w - w * 0.22)}" y="${f2(base - h)}" width="${f2(w * 0.44)}" height="${f2(h)}" rx="${f2(w * 0.2)}"/>`).join('')}<rect class="tv-bails" x="${f2(cx - w * 1.2)}" y="${f2(base - h - w * 0.35)}" width="${f2(w * 2.4)}" height="${f2(w * 0.35)}"/></g>`;
@@ -605,6 +664,15 @@ const tvBugsNow = () => {
   const k = (x1 - x0) / 288, fit = g => `<g transform="translate(${x0} 0) scale(${k.toFixed(4)}) translate(-16 0)">${g}</g>`;
   return { top: fit(tvBug(16, 304)), low: fit(tvLower(16, 304)) };
 };
+// the umpire at the bowler's end, seen from behind: white coat, dark trousers, wide hat
+function tvUmpire(x, y, s) {
+  const w = 7.4 * s, h = 23 * s;
+  return `<ellipse cx="${f2(x + 1.5 * s)}" cy="${f2(y)}" rx="${f2(w * 0.8)}" ry="${f2(1.6 * s)}" class="tv-pshadow"/>
+    <rect x="${f2(x - w * 0.4)}" y="${f2(y - h * 0.46)}" width="${f2(w * 0.36)}" height="${f2(h * 0.46)}" fill="#2b2f36"/><rect x="${f2(x + w * 0.04)}" y="${f2(y - h * 0.46)}" width="${f2(w * 0.36)}" height="${f2(h * 0.46)}" fill="#2b2f36"/>
+    <rect x="${f2(x - w / 2)}" y="${f2(y - h)}" width="${f2(w)}" height="${f2(h * 0.6)}" rx="${f2(2 * s)}" fill="#f4f2ea"/>
+    <circle cx="${f2(x)}" cy="${f2(y - h - 2.4 * s)}" r="${f2(2.6 * s)}" fill="#3b2a20"/>
+    <ellipse cx="${f2(x)}" cy="${f2(y - h - 3.6 * s)}" rx="${f2(4.2 * s)}" ry="${f2(1.1 * s)}" fill="#f4f2ea"/><rect x="${f2(x - 2.4 * s)}" y="${f2(y - h - 6.2 * s)}" width="${f2(4.8 * s)}" height="${f2(2.8 * s)}" rx="${f2(1.2 * s)}" fill="#f4f2ea"/>`;
+}
 function tvHTML(L, animating) {
   const T = L && L.tv;
   const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
@@ -628,9 +696,14 @@ function tvHTML(L, animating) {
     <g id="tv-str" transform="${tvPlace(sp[0], sp[1], tvBatScale(sp[1]))}">${tvPlayer(0, 0, 1, bCol, { helmet: true, bat: true, batId: 'tv-batter', swing: T && !animating ? T.shot.pose : 14 })}</g>
     ${tvStumps(160, 190, 18, 5, 'tv-stumps near', 'tv-near')}
     <g id="tv-ns" transform="${tvPlace(np[0], np[1], tvBatScale(np[1]))}">${tvPlayer(0, 0, 1, bCol, { helmet: true, bat: true, swing: 30 })}</g>
+    ${[[62, 70], [258, 66], [34, 112], [292, 128], [98, 56]].map(([x, y]) => `<g transform="${tvPlace(x, y, tvScale(y) * 0.9)}">${tvPlayer(0, 0, 1, fCol)}</g>`).join('')}
+    <g class="tv-ump">${tvUmpire(149, 214, 1.2)}</g>
     <g id="tv-bowler" transform="translate(0 ${T && !animating ? 0 : 26})">${tvPlayer(178, 198, 1.15, fCol)}</g>
     <ellipse class="tv-shadow" id="tv-shadow" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y) : 0}" rx="${f2(r)}" ry="${f2(r * 0.45)}" opacity="${showBall && b.h > 0.5 ? 0.5 : 0}"/>
     <circle class="tv-ball" id="tv-ball" cx="${b ? f2(b.x) : 0}" cy="${b ? f2(b.y - b.h * 0.6) : 0}" r="${f2(r)}" opacity="${showBall ? 1 : 0}"/>
+    <g class="tv-cam" clip-path="url(#tv-camclip)"><clipPath id="tv-camclip"><rect x="98" y="47" width="124" height="52" rx="2"/></clipPath>
+      <rect x="98" y="47" width="124" height="52" fill="#2b3138"/><g transform="translate(${f2(160 - 3.3 * 150)} ${f2(47 - 3.3 * 9)}) scale(3.3)">${TV_CAM}<g class="tv-flag" style="--d:.1s"><path d="M146 22V13" stroke="#ddd" stroke-width=".3"/><g class="tv-cloth"><rect x="146" y="13" width="5" height="1.6" fill="#c0392b"/><rect x="146" y="14.6" width="5" height="1.6" fill="#fff"/></g></g><g class="tv-flag" style="--d:.3s"><path d="M168 25V16" stroke="#ddd" stroke-width=".3"/><g class="tv-cloth"><rect x="168" y="16" width="5" height="1.6" fill="#2e86de"/><rect x="168" y="17.6" width="5" height="1.6" fill="#fff"/></g></g></g></g>
+    <g class="tv-cam"><rect x="98" y="47" width="124" height="52" rx="2" fill="none" stroke="#fff" stroke-width="1"/><rect x="101" y="50" width="30" height="7" rx="1" fill="#c62828"/><text x="116" y="55.3" class="tv-ad" fill="#fff">CROWD</text></g>
     ${bug.top}${bug.low}
     <g transform="translate(160 155) scale(${Math.min(1, (x1 - x0) / 288 * 1.25).toFixed(3)}) translate(-160 -155)">${banner}</g>
   </svg></div>`;
