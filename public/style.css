@@ -1134,6 +1134,31 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 
 /* TV view: the broadcast camera behind the bowler */
 .tv { display: block; width: 100%; max-width: min(640px, 100%); margin: 0 auto; border-radius: 10px; }
+/* the crowd: hidden arms, flags and flashes; cheer-1 for a four, cheer-2 for a six or a wicket, cheer-3 for a 30, a 50, 3 wickets or a hat-trick */
+.tv-arm { fill: none; stroke: #d9a77f; stroke-width: .7; stroke-linecap: round; opacity: 0; }
+.tv-flag, .tv-flash { opacity: 0; }
+.tv-cam { opacity: 0; transform: translateY(-6px); transition: opacity .25s, transform .25s; pointer-events: none; }
+.cheer-2 .tv-cam, .cheer-3 .tv-cam { opacity: 1; transform: none; }
+.tv-flash { fill: #fff; }
+.tv-cloth { transform-box: fill-box; transform-origin: 0 50%; }
+.cheer-1 .tv-sec.odd, .cheer-2 .tv-sec, .cheer-3 .tv-sec { animation: fanHop .32s ease-in-out var(--d) infinite alternate; }
+.cheer-1 .tv-sec.odd .tv-arm.a, .cheer-2 .tv-arm.a, .cheer-3 .tv-arm.a { animation: armOn .5s steps(1) var(--d) infinite; }
+.cheer-1 .tv-sec.odd .tv-arm.b, .cheer-2 .tv-arm.b, .cheer-3 .tv-arm.b { animation: armOn .5s steps(1) calc(var(--d) + .25s) infinite; }
+.cheer-2 .tv-flag, .cheer-3 .tv-flag { opacity: 1; transition: opacity .2s; }
+.cheer-2 .tv-cloth, .cheer-3 .tv-cloth { animation: flagWave .35s ease-in-out var(--d) infinite alternate; }
+.cheer-2 .tv-flash, .cheer-3 .tv-flash { animation: flash 1.2s linear var(--d) infinite; }
+.cheer-3 .tv-flash { animation-duration: .7s; }
+.cheer-3 .tv-sec { animation-duration: .26s; }
+@keyframes fanHop { from { transform: translateY(0); } to { transform: translateY(-1.3px); } }
+@keyframes armOn { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes flagWave { from { transform: skewY(-12deg) scaleX(.85); } to { transform: skewY(10deg) scaleX(1); } }
+@keyframes flash { 0%, 6% { opacity: 1; } 7%, 100% { opacity: 0; } }
+.tv-ad { font: 800 4.2px/1 Arial, sans-serif; text-anchor: middle; letter-spacing: .2px; }
+.tv-band { fill: rgba(255,255,255,.07); }
+.tv { display: block; width: 100%; margin: 0 auto; border-radius: 10px; }
+.view-wrap { position: relative; cursor: pointer; }
+.view-wrap.shake { animation: shake .45s ease; }
+@keyframes shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
 .tv-boards { fill: #0b3d2a; stroke: #e8c547; stroke-width: .5; }
 .tv-stripe { fill: rgba(255,255,255,.045); }
 .tv-rope { fill: none; stroke: #f7f3e8; stroke-width: 1; }
