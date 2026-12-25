@@ -75,7 +75,9 @@ function renderPlay() {
   app.querySelectorAll('[data-bowl]').forEach(b => b.onclick = () => { state.bowl = b.dataset.bowl; state.preview = true; renderPlay(); });
   // a tap on the ball's picture (needle, dice or field) bowls the next ball; during a ball it skips the animation
   const dl = document.getElementById('delivery');
-  if (dl) dl.onclick = () => {
+  if (dl) dl.onclick = e => {
+    // the menu button on the score strip opens the menu instead of bowling
+    if (e && e.target && e.target.closest && e.target.closest('.tv-menu')) { e.stopPropagation(); if (window.openTvDrawer) window.openTvDrawer(); return; }
     if (state.busy || inn().done) return;
     if (E.needsBowler(state.match)) { openBowlerPicker(); return; }
     playBall();
@@ -142,6 +144,7 @@ function bindTvBar() {
   if (!d || !op) return;
   const show = on => { d.hidden = !on; sc.hidden = !on; };
   op.onclick = () => show(true);
+  window.openTvDrawer = () => show(true);
   sc.onclick = () => show(false);
   document.getElementById('tvdrawer-close').onclick = () => show(false);
   d.querySelectorAll('[data-drawer-nav]').forEach(b => b.onclick = () => { show(false); const t = document.querySelector(`.mainnav [data-nav="${b.dataset.drawerNav}"]`); if (t) t.click(); });

@@ -591,6 +591,11 @@ function tvPlayer(x, y, s, col, opts = {}) {
 const tvTok = t => { const c = t === '4' ? 't4' : t === '6' ? 't6' : t === 'W' ? 'tW' : /^(wd|nb)/i.test(t) ? 'tx' : ''; return c; };
 // the score strip across the top, like on TV: batting side, score, overs (and what is needed), striker, bowler;
 // under it on the right, this over ball by ball
+// on an upright phone the menu button sits at the left of the score strip (the bar above the picture is gone)
+const tvMenuOn = () => !!(window.matchMedia && matchMedia('(max-width: 760px)').matches && document.body.classList.contains('tv-play'));
+const TV_MENU = 18;
+const tvMenu = x0 => `<g class="tv-menu" role="button" aria-label="Menu"><rect x="${x0}" y="0" width="${TV_MENU}" height="30" class="tv-menu-bg"/>
+    <path d="M${x0 + 4.5} 10.5h9M${x0 + 4.5} 15h9M${x0 + 4.5} 19.5h9" class="tv-menu-ic"/><rect x="${x0 - 4}" y="0" width="${TV_MENU + 8}" height="34" fill="transparent"/></g>`;
 function tvBug(x0 = 16, x1 = 304) {
   const M = state.match, I = M && M.innings && M.innings[M.currentInnings];
   if (!I || !M.teams || !M.teams[I.bat].players) return '';
@@ -602,15 +607,16 @@ function tvBug(x0 = 16, x1 = 304) {
   const ov = `${Math.floor(I.balls / 6)}.${I.balls % 6}`;
   const need = I.target ? ` · ${Math.max(0, I.target - I.runs)} off ${Math.max(0, M.overs * 6 - I.balls)}` : '';
   const toks = (I.overLog && I.overLog.length ? I.overLog[I.overLog.length - 1] : []) || [];
-  const w = 14 + toks.length * 11, mid = (x0 + x1) / 2;
+  const m = tvMenuOn() ? TV_MENU : 0;
+  const w = 14 + toks.length * 11, mid = (x0 + x1) / 2 + m / 2;
   const over = toks.length ? `<g class="tv-over"><rect x="${f2(x1 - w)}" y="31" width="${f2(w)}" height="13" rx="3"/>${toks.map((t, i) => {
     const cx = x1 - w + 9 + i * 11 + 2;
     return `<circle cx="${f2(cx)}" cy="37.5" r="4.6" class="tv-tok ${tvTok(String(t))}"/><text x="${f2(cx)}" y="39.6" class="tv-tok-t">${esc(/^nb/.test(String(t)) ? 'nb' : String(t))}</text>`;
   }).join('')}</g>` : '';
   // across the picture as shown
-  return `<g class="tv-bug"><rect x="${x0}" y="0" width="${x1 - x0}" height="16"/><rect x="${x0}" y="0" width="34" height="16" fill="${bt.color}"/>
-    <text x="${x0 + 17}" y="11.3" class="tv-bug-team">${esc(bt.short || '')}</text>
-    <text x="${x0 + 38}" y="11.3" class="tv-bug-score">${I.runs}/${I.wkts}</text><text x="${x0 + 62}" y="11.3" class="tv-bug-dim">${ov}${need}</text>
+  return `<g class="tv-bug"><rect x="${x0}" y="0" width="${x1 - x0}" height="16"/><rect x="${x0 + m}" y="0" width="34" height="16" fill="${bt.color}"/>
+    <text x="${x0 + m + 17}" y="11.3" class="tv-bug-team">${esc(bt.short || '')}</text>
+    <text x="${x0 + m + 38}" y="11.3" class="tv-bug-score">${I.runs}/${I.wkts}</text><text x="${x0 + m + 62}" y="11.3" class="tv-bug-dim">${ov}${need}</text>
     ${sp && st ? `<text x="${f2(mid - 2)}" y="11.3" class="tv-bug-name">${last(sp)} <tspan class="tv-bug-score">${st.runs}*</tspan><tspan class="tv-bug-dim"> (${st.balls})</tspan></text>` : ''}
     ${bp && bs ? `<text x="${x1 - 3}" y="11.3" class="tv-bug-name" text-anchor="end">${last(bp)} <tspan class="tv-bug-score">${bs.wkts}-${bs.runs}</tspan></text>` : ''}</g>${over}`;
 }
@@ -627,7 +633,7 @@ function tvLower(x0 = 16, x1 = 304) {
   const opp = ot && (narrow ? ot.short || ot.name : ot.name);
   const pp = typeof E !== 'undefined' && E.phaseOf && !I.superOver && E.phaseOf(M, I) === 'powerplay';
   return `<g class="tv-lower"><rect x="${x0}" y="16" width="${x1 - x0}" height="14"/>
-    <text x="${x0 + 6}" y="26">${items.map(([k, v]) => `<tspan class="tv-low-k">${k} </tspan><tspan class="tv-low-v">${esc(v)}</tspan>`).join('<tspan class="tv-low-k">  ·  </tspan>')}</text>
+    <text x="${x0 + 6 + (tvMenuOn() ? TV_MENU : 0)}" y="26">${items.map(([k, v]) => `<tspan class="tv-low-k">${k} </tspan><tspan class="tv-low-v">${esc(v)}</tspan>`).join('<tspan class="tv-low-k">  ·  </tspan>')}</text>
     <text x="${x1 - 6}" y="26" text-anchor="end">${pp ? `<tspan class="tv-low-pp">${narrow ? 'PP' : 'POWERPLAY'}  </tspan>` : ''}<tspan class="tv-low-k">vs </tspan><tspan class="tv-low-v">${esc(opp || '')}</tspan></text></g>`;
 }
 const tvBanner = T => `<g class="tv-banner tv-${T.tone}" id="tv-banner"><rect x="80" y="140" width="160" height="${T.shot.name ? 34 : 24}" rx="4"/><text x="160" y="157">${esc(T.label)}</text>${T.shot.name ? `<text x="160" y="169" class="tv-shot">${esc(T.shot.name)}</text>` : ''}</g>`;
@@ -649,7 +655,7 @@ const tvSpan = () => {
     if (!matchMedia('(max-width: 560px)').matches) return [16, 304];
     // an upright phone: the picture takes the height that the menu bar and the two cards under it leave free
     const W = document.documentElement.clientWidth || window.innerWidth;
-    const free = tvScreenH() - 44 - 128 - 24 - (SETTINGS.simButtons ? 46 : 0);
+    const free = tvScreenH() - 128 - 24 - (SETTINGS.simButtons ? 46 : 0);
     const w = Math.max(176, Math.min(288, 216 * W / Math.max(200, free)));
     return [Math.round(160 - w / 2), Math.round(160 + w / 2)];
   }
@@ -657,6 +663,12 @@ const tvSpan = () => {
   return [Math.round(160 - w / 2), Math.round(160 + w / 2)];
 };
 // the score strip and the lower third as they are now (kept from before a ball until it has been played out)
+// the menu button, placed and scaled like the strips
+const tvMenuFit = () => {
+  const [x0, x1] = tvSpan();
+  if (x1 - x0 >= 288) return tvMenu(x0);
+  return `<g transform="translate(${x0} 0) scale(${((x1 - x0) / 288).toFixed(4)}) translate(-16 0)">${tvMenu(16)}</g>`;
+};
 const tvBugsNow = () => {
   const [x0, x1] = tvSpan();
   if (x1 - x0 >= 288) return { top: tvBug(x0, x1), low: tvLower(x0, x1) };
@@ -704,7 +716,7 @@ function tvHTML(L, animating) {
     <g class="tv-cam" clip-path="url(#tv-camclip)"><clipPath id="tv-camclip"><rect x="98" y="47" width="124" height="52" rx="2"/></clipPath>
       <rect x="98" y="47" width="124" height="52" fill="#2b3138"/><g transform="translate(${f2(160 - 3.3 * 150)} ${f2(47 - 3.3 * 9)}) scale(3.3)">${TV_CAM}<g class="tv-flag" style="--d:.1s"><path d="M146 22V13" stroke="#ddd" stroke-width=".3"/><g class="tv-cloth"><rect x="146" y="13" width="5" height="1.6" fill="#c0392b"/><rect x="146" y="14.6" width="5" height="1.6" fill="#fff"/></g></g><g class="tv-flag" style="--d:.3s"><path d="M168 25V16" stroke="#ddd" stroke-width=".3"/><g class="tv-cloth"><rect x="168" y="16" width="5" height="1.6" fill="#2e86de"/><rect x="168" y="17.6" width="5" height="1.6" fill="#fff"/></g></g></g></g>
     <g class="tv-cam"><rect x="98" y="47" width="124" height="52" rx="2" fill="none" stroke="#fff" stroke-width="1"/><rect x="101" y="50" width="30" height="7" rx="1" fill="#c62828"/><text x="116" y="55.3" class="tv-ad" fill="#fff">CROWD</text></g>
-    ${bug.top}${bug.low}
+    ${bug.top}${bug.low}${tvMenuOn() ? tvMenuFit() : ''}
     <g transform="translate(160 155) scale(${Math.min(1, (x1 - x0) / 288 * 1.25).toFixed(3)}) translate(-160 -155)">${banner}</g>
   </svg></div>`;
 }

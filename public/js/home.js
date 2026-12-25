@@ -19,7 +19,7 @@ function nextBanner() {
   void el.offsetWidth; el.classList.add('in');
   let t = null;
   const done = () => { clearTimeout(t); el.onclick = null; el.classList.remove('in'); setTimeout(nextBanner, 320); };
-  t = setTimeout(done, b.ms || 6500);
+  t = setTimeout(done, b.ms || 4500);
   el.onclick = e => {
     done();
     if (e.target.closest('.ach-x')) return;
