@@ -1209,7 +1209,11 @@ html.lang-bn body { font-family: 'Noto Sans Bengali', var(--body); }
 .tvbar, .tvdrawer, .tvdrawer-scrim { display: none; }
 @media (max-width: 760px) {
   body.tv-play .topbar, body.tv-play .mainnav { display: none !important; }
-  body.tv-play .tvbar { display: flex; align-items: center; gap: 8px; height: 44px; margin: 0 0 8px; }
+  body.tv-play .tvbar { display: none; }
+  .tv-menu { cursor: pointer; }
+  .tv-menu-bg { fill: rgba(8,14,18,.96); }
+  .tv-menu-ic { stroke: #fff; stroke-width: 1.5; stroke-linecap: round; fill: none; }
+  .tv-menu:active .tv-menu-bg { fill: #24323a; }
   .tvbar-btn { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--text); cursor: pointer; padding: 0; }
   .tvbar-btn:active { background: var(--panel); }
   .tvbar-btn svg { width: 22px; height: 22px; }
